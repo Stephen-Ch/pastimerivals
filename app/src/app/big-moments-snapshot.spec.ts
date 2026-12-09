@@ -84,10 +84,11 @@ async function runCase(k: Case): Promise<{ cues: string[]; end: number; hash: st
 }
 
 /** Plan 75 F2: at the end a plated word moves to the held plate and the in-scene word is cleared, so only the one sample taken
- *  after done differs. `pre` (every sample but that last one) was computed on 4684c2c, before Plan 75: play is unchanged. */
+ *  after done differs. `pre` (every sample but that last one) was computed on 4684c2c, before Plan 75: play is unchanged.
+ *  Plan 82 A2: k, double and triple re-recorded after the leg-kick change (batter frame only; see the data file note). */
 const P75_AFTER_END: Record<string, { hash: string; pre: string }> = {
-  k: { hash: '5ac00f01', pre: 'a6749b7e' }, double: { hash: '3408e024', pre: '795b6004' },
-  triple: { hash: '2c505b9f', pre: 'a7c4170' }, 'windup-double': { hash: 'bf1fe7a6', pre: '21603a0' },
+  k: { hash: 'c14b92bb', pre: '34141bd8' }, double: { hash: '7ab48020', pre: '4fdd6900' },
+  triple: { hash: '545bcfc7', pre: '8be2f4f8' }, 'windup-double': { hash: 'bf1fe7a6', pre: '21603a0' },
 };
 
 describe('plan 73 snapshot (wall clock)', () => {

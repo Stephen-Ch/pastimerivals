@@ -197,12 +197,12 @@ export function depthFor(call: Call | null, bats: 'L' | 'R'): number {
   return far ? -1 : 1;
 }
 
-/** Batter frame at time t. Frames: 0 stance, 1 load, 3 contact, 4 follow, 5 flinch, 6 hit by pitch, 7 drops bat. */
+/** Batter frame at time t. Frames: 0 stance, 2 stride, 3 contact, 4 follow, 5 flinch, 6 hit by pitch, 7 drops bat.
+ *  Plan 82 A2: frame 1 (load, a high leg kick) is never shown: most batters do not lift the leg (Stephen, Dec 8). */
 export function batterFrame(m: Motion, p: Pitch, t: number, isFinal: boolean, highBall: boolean): number {
   if (p.enter < 0.1) { if (t < p.enter + 0.06) return 2; }   // plan 36: after a windup cut he is already striding
   else {
-    if (t < p.enter - 0.3) return 0;
-    if (t < p.enter) return 1;                     // leg kick before the ball appears
+    if (t < p.enter) return 0;                     // stance until the ball appears
     if (t < p.enter + 0.06) return 2;              // foot down, hands back as it appears
   }
   switch (m) {
@@ -318,6 +318,8 @@ export function windupBlendAt(t: number): WindupBlend {
   return { base: 6, next: null, top: 0 };
 }
 export const WINDUP_S = WINDUP.reduce((a, [, d]) => a + d, 0);
+/** Plan 82 A2: the center-field front strip (stance, load) stays on the stance through the whole windup. */
+export function frontStripFrame(_windFrame: number): number { return 0; }
 export function windupFrameAt(t: number): number {
   let acc = 0;
   for (const [f, d] of WINDUP) { acc += d; if (t < acc) return f; }
@@ -578,7 +580,7 @@ export function ringAt(pt: number, ball: { x: number; y: number; r: number } | n
               <div class="cfs" [class.mirror]="c.bats === 'L'" [style.left.px]="b.cat.left" [style.top.px]="b.cat.top" [style.height.px]="b.cat.h" [style.background-image]="'url(' + c.cu + ')'" style="--n: 2; --f: 0"></div>
             }
             <div class="shadow" [style.left.px]="b.bat.cx" [style.top.px]="b.bat.foot" [style.width.px]="b.bat.h * 0.32" [style.height.px]="b.bat.h * 0.04"></div>
-            <div class="cfs" [class.mirror]="c.front.mirror" [style.left.px]="b.bat.left" [style.top.px]="b.bat.top" [style.height.px]="b.bat.h" [style.background-image]="'url(' + c.front.sheet + ')'" style="--n: 2" [style.--f]="windFrame() >= 2 ? 1 : 0"></div>
+            <div class="cfs" [class.mirror]="c.front.mirror" [style.left.px]="b.bat.left" [style.top.px]="b.bat.top" [style.height.px]="b.bat.h" [style.background-image]="'url(' + c.front.sheet + ')'" style="--n: 2" [style.--f]="frontStripFrame(windFrame())"></div>
             <div class="shadow" [style.left.px]="b.pit.cx" [style.top.px]="b.pit.foot" [style.width.px]="b.pit.h * 0.32" [style.height.px]="b.pit.h * 0.04"></div>
             <div class="cfs pitb" [class.mirror]="c.back.mirror" [style.left.px]="b.pit.left" [style.top.px]="b.pit.top" [style.height.px]="b.pit.h" [style.background-image]="'url(' + c.back.sheet + ')'" [style.--f]="windFrame()"></div>
             @if (windBlend().next !== null) {
@@ -701,6 +703,7 @@ export class PitchScene {
   });
   protected readonly cfHz = computed(() => { const c = this.cf(); if (!c) return null; const cam = cfLayout(c.bats).cam; return (50 + 100 * CF_F * Math.tan((cam.pitch * Math.PI) / 180)) + '%'; });
   protected readonly windFrame = signal(-1);
+  protected readonly frontStripFrame = frontStripFrame;   // plan 82 A2
   /** Plan 39: the fading-in next pose over the current one (the bottom pose stays fully visible). */
   protected readonly windBlend = signal<WindupBlend>({ base: 0, next: null, top: 0 });
   /** Plan 21: the announcer call for the final pitch (trajectory and field). */

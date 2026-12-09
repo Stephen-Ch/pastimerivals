@@ -126,7 +126,7 @@ describe('side-on scene (plan 32C)', () => {
   it('times the batter: load as the ball comes, contact frame on contact, stance again after a take', () => {
     const pl = planPitch({ m: 'take', kind: 'strike', isFinal: false, outcome: 'single', era: '1990-2025', bats: 'R', call: null, contact: C, seed: 't', index: 0 });
     expect(frameAt(planPitch({ m: 'take', kind: 'strike', isFinal: true, outcome: 'k', era: '1990-2025', bats: 'R', call: null, contact: C, seed: 't', index: 0 }), 0.05).batter).toBe(0);
-    expect(frameAt(pl, pl.p.enter - 0.1).batter).toBe(1);   // leg kick before the ball appears
+    expect(frameAt(pl, pl.p.enter - 0.1).batter).toBe(0);   // plan 82 A2: stance until the ball appears (no leg kick; Stephen Dec 8)
     expect(frameAt(pl, pl.p.enter + 0.1).batter).toBe(2);   // foot down while it travels
     expect(frameAt(pl, LEAD_TL.end - 0.05).batter).toBe(0);
     const hit = planPitch({ m: 'hit', kind: null, isFinal: true, outcome: 'double', era: '1990-2025', bats: 'R', call: { text: '', type: 'double', trajectory: 'line', spot: 'left' }, contact: C, seed: 't', index: 0 });
