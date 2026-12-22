@@ -134,6 +134,7 @@
         }
         @if (inning()) {
           <p class="note rules-line" role="status">{{ rulesLine() }}</p>
+          @if (eraFailed()) { <p class="error" role="alert">Could not check the rules. <button type="button" (click)="retryEra()">Retry</button></p> }
           @for (t of clashText(); track t) { <p class="clash" role="alert">{{ t }}</p> }
           @if (flipNote()) { <p class="note">{{ flipNote() }}</p> }
           <ul class="list lineup">
@@ -158,8 +159,7 @@
           }
         </ul>
         }
-        @if (eraFailed()) { <p class="error" role="alert">Could not check the rules. <button type="button" (click)="retryEra()">Retry</button></p> }
-        @else if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+        @if (error() && !eraFailed()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       <div class="actions">
         <button class="primary big" type="button" (click)="lockTeam()" [disabled]="!teamDone() || busy() || clashOpen().length > 0">{{ mode() === 'cpu' ? 'Play ball' : mode() === 'accept' ? 'Lock team and play' : 'Lock team and get link' }}</button>

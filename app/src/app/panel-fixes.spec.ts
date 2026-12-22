@@ -113,6 +113,7 @@ describe('Last Licks team builder', () => {
     const before = m.ids();
     expect(buttons(m.el, /^Play ball/)[0].disabled).toBe(true);
     expect(m.el.querySelectorAll('.error').length).toBe(1);
+    expect(m.el.querySelector('.error')!.compareDocumentPosition(m.el.querySelector('.lineup')!) & 4, 'above the list, in view on small phones').toBe(4);
     down = () => false; buttons(m.el, /^Retry$/)[0].click(); await m.settle();
     expect(buttons(m.el, /^Play ball/)[0].disabled).toBe(false);
     expect([m.ids(), m.el.querySelectorAll('.error').length, buttons(m.el, /^Retry$/).length]).toEqual([before, 0, 0]);
