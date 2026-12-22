@@ -17,7 +17,26 @@ public sealed record MatchupView(Side Batter, Side Pitcher, bool? SameHand, Dict
 /// <summary>Loads the stats once (lazily) and answers search, season and matchup questions.</summary>
 public sealed class PlayService(IStatsSource source)
 {
-    private readonly Lazy<Task<Loaded>> _loaded = new(async () => new Loaded(await source.LoadAsync()));
+    private readonly RetryingLoad<Loaded> _loaded = new(async () => new Loaded(await source.LoadAsync()));
+
+    /// <summary>Like Lazy&lt;Task&gt;, but a failed load is not kept: the next request tries again. Requests during a load share it.</summary>
+    private sealed class RetryingLoad<T>(Func<Task<T>> load)
+    {
+        private readonly object _gate = new();
+        private Task<T>? _task;
+
+        public Task<T> Value
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    if (_task is null || _task.IsFaulted || _task.IsCanceled) _task = load();
+                    return _task;
+                }
+            }
+        }
+    }
 
     private sealed class Loaded
     {

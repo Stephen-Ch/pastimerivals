@@ -467,7 +467,7 @@ export class App {
       this.pitcher.set({ id: shared.pick.p, name: shared.pick.p, year: shared.pick.py, line: '' });
       api.event('share_open', this.session);
       setArtArrival('share');
-      this.load().then(() => this.throwPitch(shared.seed));   // plan 76 A: the shared pitch plays at once (no pop-up first)
+      this.load().then(() => { if (this.loadSeq === 1) void this.throwPitch(shared.seed); });   // plan 76 A: the shared pitch plays at once (no pop-up first), unless another player was picked meanwhile
     } else {
       const first = isFirstVisit(false, this.storage());
       const opened = typeof location !== 'undefined' && this.challenge() === undefined ? parseOpen(location.search) : null;
@@ -521,20 +521,22 @@ export class App {
     this.flipWant = null;
     const p = this.pick();
     this.result.set(null); this.sims.set(null); this.error.set(null);
-    if (!p) { this.matchup.set(null); return; }
+    if (!p) { this.matchup.set(null); this.busy.set(false); return; }
     try {
       this.busy.set(true);
       const m = await api.matchup(p);
+      if (seq !== this.loadSeq) return;   // a newer pick is loading or shown: drop this late reply
       this.matchup.set(m);
       // Shared links arrive with ids only; fill names from the matchup.
       this.batter.update(b => b && { ...b, name: m.batter.name });
       this.pitcher.update(x => x && { ...x, name: m.pitcher.name });
       api.event('matchup_view', this.session);
       const [br, pr] = await Promise.all([api.card(p.b, p.by, 'bat'), api.card(p.p, p.py, 'pit')]);
+      if (seq !== this.loadSeq) return;
       this.batterReport.set(br); this.pitcherReport.set(pr);
-      if (want && seq === this.loadSeq) { const now = want.role === 'pit' ? this.pair()?.pit : this.pair()?.bat; this.flip.start(want.role, want.old, now?.card); }
-    } catch (e) { this.error.set((e as Error).message); }
-    finally { this.busy.set(false); }
+      if (want) { const now = want.role === 'pit' ? this.pair()?.pit : this.pair()?.bat; this.flip.start(want.role, want.old, now?.card); }
+    } catch (e) { if (seq === this.loadSeq) this.error.set((e as Error).message); }
+    finally { if (seq === this.loadSeq) this.busy.set(false); }
   }
 
   protected openPicker(role: Role) {
