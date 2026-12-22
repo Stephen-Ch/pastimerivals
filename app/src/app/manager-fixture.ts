@@ -49,11 +49,14 @@ export const MG_DRAFT: DraftOffer = {"starters":[{"id":"perep001","year":1989,"n
 [{"id":"gordt001","year":2004,"name":"Tom Gordon","bats":"R","throws":"R","line":"96 K, 23 BB, 5 HR allowed in 342 batters faced","pos":"P","bio":"1988-2009 · Kansas City AL, Boston AL +6 · Best: 175 K (1990)"},{"id":"thorm001","year":2009,"name":"Matt Thornton","bats":"L","throws":"L","line":"87 K, 20 BB, 5 HR allowed in 291 batters faced","pos":"P","bio":"2004-2016 · Seattle AL, Chicago AL +4 · Best: 87 K (2009)"},{"id":"bumma001","year":2021,"name":"Aaron Bummer","bats":"L","throws":"L","line":"75 K, 29 BB, 3 HR allowed in 242 batters faced","pos":"P","bio":"2017-2025 · Chicago AL, Atlanta NL · Best: 78 K (2023)"}],
 [{"id":"clevr101","year":1978,"name":"Reggie Cleveland","bats":"R","throws":"R","line":"46 K, 23 BB, 5 HR allowed in 318 batters faced","pos":"P","bio":"1969-1981 · St. Louis NL, Boston AL +2 · Best: 153 K (1972)"},{"id":"scott003","year":2023,"name":"Tanner Scott","bats":"R","throws":"L","line":"104 K, 24 BB, 3 HR allowed in 307 batters faced","pos":"P","bio":"2017-2025 · Baltimore AL, Miami NL +2 · Best: 104 K (2023)"},{"id":"hernr001","year":1993,"name":"Roberto Hernandez","bats":"R","throws":"R","line":"71 K, 20 BB, 6 HR allowed in 314 batters faced","pos":"P","bio":"1991-2007 · Chicago AL, San Francisco NL +8 · Best: 85 K (1996)"}]]};
 
+/** The changes the answers made, as the server lists them (calls 0, 2 and 4). */
+MG_VIEW.game!.moves = MG_CALLS.flatMap((c, k) => { const o = c.options.find(x => x.slot === MG_ANSWERS[k]); return o ? [{ beforePlay: c.beforePlay, inning: c.inning, side: 0, kind: c.kind === 'bat' ? 'hitter' as const : 'pitcher' as const, in: o.player, out: c.keep.player }] : []; });
+
 /** The game as the server shows it at question k (k = MG_CALLS.length: the finished game). */
 export function mgView(k: number): CView {
   if (k >= MG_CALLS.length) return MG_VIEW;
   const c = MG_CALLS[k], g = MG_VIEW.game!, atBats = g.atBats.slice(0, c.beforePlay);
   const lineScore = g.lineScore!.map((_, s) => Array.from({ length: s === 1 ? c.inning : c.kind === 'bat' ? c.inning : c.inning - 1 }, (_x, i) =>
     atBats.filter(a => a.battingSide === s && a.inning === i + 1).reduce((t, a) => t + a.points, 0)));
-  return { ...MG_VIEW, status: 'playing', game: { ...g, atBats, totals: c.totals, winner: -1, innings: c.inning, lineScore } };
+  return { ...MG_VIEW, status: 'playing', game: { ...g, atBats, moves: g.moves!.filter(m => m.beforePlay < c.beforePlay), totals: c.totals, winner: -1, innings: c.inning, lineScore } };
 }

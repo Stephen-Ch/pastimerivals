@@ -5,7 +5,7 @@ import { api, FeaturedItem, PlayerHit, SEASON_KIND_TEXT, SeasonItem, seasonKind,
 import { ArtManifest, CfArt, cfArt, eraOf, fielderArt, ParkLook, parkLookOf, preloadImages, SideArt, sideArt, WindupArt, windupArt } from './art';
 import { SIDE_BLANK, sideNameLine, sideRow } from './side-line';
 import { callFor, countFor, hitsFrom, label, resolveDeco } from './logic';
-import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, playLabel, rowsKey, scoreParts, sitOut, shortName } from './inning';
+import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, rowsKey, scoreParts, sitOut, shortName } from './inning';
 import { PitchScene, SceneCue } from './pitch-scene';
 import { ERA_BOARD, lastName, Scoreboard } from './scoreboard';
 import { announcerOn } from './announcer-setting';
@@ -23,7 +23,8 @@ import { Face } from './face';
 import { HeroCard } from './hero-card';
 import { DailyEntry, dailyShare, dayOfGame, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak, todayWords } from './record';
 import { Draft } from './draft';
-import { isManagerGame, keepDraft, keepGame, keepTeam16, loadGame, newestOf, sinceText, takenOut } from './manager';
+import { isManagerGame, keepDraft, keepGame, keepTeam16, loadGame, newestOf, sinceText } from './manager';
+import { afterSteal, endedOnSteal, goingLine, isSteal, moveLine, movesOf, stealAt, stealLine } from './moves';
 import { awayHome, boardOrder, headerParts, ownTag, sideColor, TEAM_BLUE } from './team';
 import {
   CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, ManagerCall, ManagerReply, PickBody, saveKey, setWatched, takeKeyFromHash, toBody, watched,
@@ -256,7 +257,7 @@ export class ChallengeFlow {
   /** Board position of the team at bat (the at-bat playing, else the next one); none once the game is over. */
   protected readonly boardBatting = computed<0 | 1 | null>(() => {
     if (!this.isInningGame()) return null;
-    const ab = this.scene()?.ab ?? this.nextAtBat() ?? this.callSpot();
+    const s = this.stealDue(), ab = this.scene()?.ab ?? (s ? { battingSide: s.side } : null) ?? this.nextAtBat() ?? this.callSpot();
     return ab ? (this.boardSides().indexOf(ab.battingSide) as 0 | 1) : null;
   });
   /** Plan 84A: the winner's place on the board (null = tie). */
@@ -283,7 +284,7 @@ export class ChallengeFlow {
     return `${side === you ? 'Your' : 'Their'} team bats (${awayHome(side)})`;
   };
   /** The play just finished (held scene or last play shown), for the result chip. */
-  protected readonly lastSide = computed(() => (this.heldScene()?.ab ?? this.lastPlay())?.battingSide ?? null);
+  protected readonly lastSide = computed(() => this.stealOn()?.side ?? (this.heldScene()?.ab ?? this.lastPlay())?.battingSide ?? null);
   protected readonly boardBases = computed<[boolean, boolean, boolean]>(() => { const b = this.diamond().bases; return [!!b[0], !!b[1], !!b[2]]; });
   protected readonly lastCall = signal<string | null>(null);
 
@@ -305,16 +306,47 @@ export class ChallengeFlow {
   private managerToken: string | null = null;
   /** After a play its result stays on screen until the player opens the card. */
   private readonly cardOpen = signal(false);
-  protected readonly cardShown = computed(() => !!this.managerCall() && !this.nextAtBat() && !this.scene() && (this.cardOpen() || !this.heldScene()));
+  protected readonly cardShown = computed(() => !!this.managerCall() && !this.nextAtBat() && !this.scene() && (this.cardOpen() || (!this.heldScene() && !this.stealOn())));
   protected openCard() { this.cardOpen.set(true); }
   /** The open question as the next spot of the game, so half ends read the same as when the next at-bat is known. */
-  private readonly callSpot = computed<{ inning: number; battingSide: number } | null>(() => { const c = this.managerCall(); return c ? { inning: c.inning, battingSide: c.kind === 'bat' ? 0 : 1 } : null; });
-  private spotAfter(i: number): { inning?: number; battingSide: number } | null { const g = this.game(); return g?.atBats[i + 1] ?? (this.done() ? null : this.callSpot()); }
+  private readonly callSpot = computed<{ inning: number; battingSide: number } | null>(() => { const c = this.managerCall(); return c ? { inning: c.inning, battingSide: c.kind === 'bat' || c.kind === 'steal' ? 0 : 1 } : null; });
+  /** Where the game goes after at-bat i: a steal on that base first, else the next at-bat or question. */
+  private spotAfter(i: number): { inning?: number; battingSide: number } | null { const s = stealAt(this.game(), i + 1); return s ? { inning: s.inning, battingSide: s.side } : this.spotNext(i + 1); }
+  private spotNext(i: number): { inning?: number; battingSide: number } | null { return this.game()?.atBats[i] ?? (this.done() ? null : this.callSpot()); }
   private readonly lastScheduled = computed(() => this.game()?.scheduledInnings ?? 1);
-  /** "Jason Motte comes in to pitch for ...", until the next pitch. */
-  protected readonly changeNote = signal<string | null>(null);
-  /** 3A: the change you made, or in a drafted friend game the change someone planned. */
-  protected readonly pitchNote = computed(() => this.changeNote() ?? (this.view()?.drafted ? nowPitching(this.game(), this.revealed()) : null));
+  // ---- Deeper calls: steals and changes between two at-bats ----
+  /** The at-bat whose steal is on screen (SAFE or OUT was shown); -1 = none. */
+  private readonly told = signal(-1);
+  /** Moves already said on a card the player has answered. */
+  private readonly said = signal(0);
+  private readonly stealHere = computed(() => { const g = this.game(); return this.scene() ? null : stealAt(g, this.revealed()); });
+  /** Watching again: a steal comes next, not shown yet. */
+  protected readonly stealDue = computed(() => this.heldScene() && this.told() !== this.revealed() ? this.stealHere() : null);
+  protected readonly stealOn = computed(() => this.told() === this.revealed() ? this.stealHere() : null);
+  /** The last out was a man caught stealing: nothing left to pitch. */
+  protected readonly overOnSteal = computed(() => !!this.stealOn() && !this.nextAtBat() && !this.managerCall());
+  protected readonly goingLine = goingLine;
+  /** SAFE or OUT, over the ballpark. */
+  protected showSteal(m = this.stealHere()) {
+    if (!m) return;
+    this.told.set(m.beforePlay); this.pbpLine.set(''); this.lastCall.set(m.kind === 'safe' ? 'SAFE!' : 'OUT!');
+    if (voiceOn()) { voice.stop(); voice.react(m.kind === 'safe' ? 'cheer' : 'groan', `steal-${m.beforePlay}`); }
+  }
+  protected toFinal() { this.step.set('final'); }
+  /** The changes made just before the next at-bat; in a drafted friend game the change someone planned. */
+  protected readonly pitchNote = computed(() => {
+    const g = this.game();
+    if (this.view()?.drafted) return nowPitching(g, this.revealed());
+    const here = movesOf(g).filter((m, i) => i >= this.said() && m.beforePlay === this.revealed()), at = here.findIndex(isSteal);
+    return (this.stealDue() ? here.slice(0, at) : this.stealOn() ? here.slice(at + 1) : here).map(m => moveLine(m, this.yourSide())).join(' ') || null;
+  });
+  /** The first at-bat the player skipped on the way to the card; null = nothing was skipped. */
+  private readonly skippedFrom = signal<number | null>(null);
+  /** On a card: what the computer did since the player last looked. */
+  protected readonly news = computed(() => {
+    const from = this.skippedFrom() ?? this.revealed() - 1;
+    return movesOf(this.game()).filter((m, i) => i >= this.said() && m.side === 1 && m.beforePlay > from).map(m => moveLine(m, this.yourSide())).join(' ');
+  });
   /** The plays skipped on the way to the card, in short words. */
   protected readonly since = signal('');
   /** This game was already going when the screen opened: offer a way out of it. */
@@ -432,8 +464,9 @@ export class ChallengeFlow {
     try {
       const r = await capi.managerCall(token, answer);
       if (this.managerToken !== token) return;   // left for another game meanwhile
-      this.changeNote.set(takenOut(c, answer)); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
+      this.said.set(movesOf(this.game()).length); this.skippedFrom.set(null); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
       this.takeReply(r);
+      if (!this.gone && c.kind === 'steal' && answer) this.showSteal();
     } catch (e) {
       if (this.managerToken !== token) return;
       if (e instanceof ChallengeError && e.status === 409) {
@@ -523,7 +556,7 @@ export class ChallengeFlow {
     });
     effect(() => {
       const n = this.nextAtBat(), st = this.step(), sc = this.scene(), on = voiceOn();
-      if (!on || st !== 'play' || sc || !n) return;
+      if (!on || st !== 'play' || sc || !n || this.stealDue()) return;
       untracked(() => {
         const v = this.gameVoice();
         voice.prefetch(this.atBatLines(n), v, true);
@@ -657,7 +690,7 @@ export class ChallengeFlow {
   private clearPlay() {
     voice.stop(); this.pitchToken++; this.spokenIntro = -1; this.spokenRecap = -1;
     this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastCall.set(null); this.lastPlay.set(null);
-    this.changeNote.set(null); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
+    this.told.set(-1); this.said.set(0); this.skippedFrom.set(null); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
   }
 
   protected async open(code: string) {
@@ -1036,6 +1069,8 @@ export class ChallengeFlow {
     if (!picks) return;
     level = Math.min(4, Math.max(1, level));
     if (this.managed() && !this.askedAboutOpen()) return;
+    // A team from before the bench had a fast man: draft a new one.
+    if (this.managed() && !this.game()?.moves) { saveLevel(level); this.dropOpen(); this.startManager(); return; }
     if (level !== this.gameLevel()) saveLevel(level);
     if (this.managed()) { pushEntry('challenge', '/c/new?vs=manager'); await this.playManager(picks, level, this.view()?.creatorTeam ?? undefined); return; }
     this.busy.set(true); this.error.set(null);
@@ -1134,7 +1169,7 @@ export class ChallengeFlow {
     if (token !== this.pitchToken || this.step() !== 'play' || this.nextAtBat() !== ab) return;
     this.pbpLine.set(''); this.pbpResultShown = false; this.pbpTypeWord = false;
     this.liveCount.set({ balls: 0, strikes: 0 });
-    this.changeNote.set(null); this.resumed.set(false); this.openGame.set(false);
+    this.told.set(-1); this.resumed.set(false); this.openGame.set(false);
     this.lastPlay.set(null);   // Plan 59 Round 2b: the held result keeps its lines until the next scene starts
     this.heldScene.set(null);
     this.scene.set({ ab, art: ok ? art : null, windup: ok && windOk ? wind : null, cf: ok && windOk && useCf ? cf : null });
@@ -1161,7 +1196,7 @@ export class ChallengeFlow {
     const before: [number, number] = [0, 0];
     g.atBats.slice(0, i).forEach(a => (before[a.battingSide] += a.points));
     return {
-      recapSaid: !firstOfHalf && this.announcer() && this.lastPlay()?.index === i - 1,
+      recapSaid: !firstOfHalf && !stealAt(g, i) && this.announcer() && this.lastPlay()?.index === i - 1,
       key: ab.seed, index: i, batter: { id: ab.batter.id, name: ab.batter.name }, pitcher: { id: ab.pitcher.id, name: ab.pitcher.name },
       showPitcher: !prev || prev.pitcher.id !== ab.pitcher.id || (inn && firstOfHalf), pitchingSide: 1 - ab.battingSide,
       situation: inn ? { outs: ab.outsBefore ?? 0, bases: ab.basesBefore ?? [null, null, null], inning: ab.inning ?? 1, battingSide: ab.battingSide,
@@ -1190,7 +1225,7 @@ export class ChallengeFlow {
   /** Intro lines for the next at-bat, shown in the next-batter panel before the Pitch tap. */
   protected readonly pbpIntro = computed(() => {
     const n = this.nextAtBat();
-    if (!this.announcer() || !n) return [] as string[];
+    if (!this.announcer() || !n || this.stealDue()) return [] as string[];
     return this.introLinesFor(n.index).filter(l => !isExtraLine(l)).map(lineText);
   });
 
@@ -1282,13 +1317,13 @@ export class ChallengeFlow {
       halfPlays, throws: lp.pitcher.throws, lastScheduledInning: this.lastScheduled(),
     });
   }
-  protected readonly pbpRecap = computed(() => this.recapFor(this.lastPlay()));
+  protected readonly pbpRecap = computed(() => this.stealOn() ? [] : this.recapFor(this.lastPlay()));
   /** The last play's recap on the final screen (walk-off, "And that's the ball game."). */
   private readonly pbpFinalLines = computed(() => {
     const g = this.game();
     return g && this.step() === 'final' && this.done() && this.revealed() >= g.atBats.length ? this.recapLinesFor(g.atBats[g.atBats.length - 1] ?? null) : [];
   });
-  protected readonly pbpFinal = computed(() => this.pbpFinalLines().map(lineText));
+  protected readonly pbpFinal = computed(() => { const g = this.game(), m = g && this.done() && this.pbpFinalLines().length ? endedOnSteal(g) : null; return m ? [stealLine(g!, m, true)] : this.pbpFinalLines().map(lineText); });
 
   protected sceneDone() {
     const s = this.scene();
@@ -1310,25 +1345,28 @@ export class ChallengeFlow {
   protected readonly isInningGame = computed(() => this.view()?.mode === 'inning');
   /** Bases and outs on screen: after the last play, else before the next one. */
   protected readonly diamond = computed(() => {
-    const lp = this.lastPlay(), n = this.nextAtBat(), c = this.managerCall();
+    const lp = this.lastPlay(), n = this.nextAtBat(), c = this.managerCall(), s = this.stealOn();
     if (c && this.cardShown()) return { bases: c.bases, outs: c.outs };
+    if (s) return afterSteal(this.game()!, s);
     if (lp) return { bases: (lp.outsAfter ?? 0) >= 3 ? [null, null, null] : lp.basesAfter ?? [null, null, null], outs: lp.outsAfter ?? 0 };
     if (n) return { bases: n.basesBefore ?? [null, null, null], outs: n.outsBefore ?? 0 };
     return { bases: [null, null, null], outs: 0 };
   });
   protected readonly baseText = computed(() => {
-    const lp = this.lastPlay(), g = this.game();
+    const lp = this.lastPlay(), g = this.game(), s = this.stealOn();
+    if (s && g) return stealLine(g, s, !this.spotNext(s.beforePlay));
     return lp && g ? baseLine(lp, this.names(), !this.spotAfter(lp.index)) : null;
   });
   protected readonly halfCard = computed(() => {
-    const lp = this.lastPlay(), g = this.game();
+    const lp = this.lastPlay(), g = this.game(), s = this.stealOn();
+    if (s && g) return halfChange({ inning: s.inning, battingSide: s.side, outsAfter: afterSteal(g, s).outs }, this.spotNext(s.beforePlay), this.score(), this.teamWord, false);
     if (!lp || !g) return null;
     const capped = (g.notes ?? []).includes(CAP_NOTE);
     return halfChange(lp, this.spotAfter(lp.index), this.score(), this.teamWord, capped);
   });
   /** Team identity: header parts, "Top 1 · You bat (away) · Batter 4" for players (who/where empty for spectators). */
   protected readonly inningHead = computed(() => {
-    const g = this.game(), at = this.nextAtBat() ?? (this.cardShown() ? null : this.lastPlay()), a = at ?? this.callSpot();
+    const g = this.game(), at = (this.stealDue() ? this.lastPlay() : this.nextAtBat()) ?? (this.cardShown() ? null : this.lastPlay()), a = at ?? this.callSpot();
     if (!g || !a) return null;
     const n = g.atBats.filter(x => x.inning === a.inning && x.battingSide === a.battingSide && (!at || x.index <= at.index)).length + (at ? 0 : 1);
     return headerParts(halfLabel(a.inning ?? 1, a.battingSide), a.battingSide, this.yourSide(), n);
@@ -1338,14 +1376,13 @@ export class ChallengeFlow {
     const g = this.game();
     return Array.from({ length: Math.max(g?.lineScore?.[0]?.length ?? 0, g?.lineScore?.[1]?.length ?? 0) }, (_, i) => i + 1);
   });
-  protected shortLabel(a: CAtBat) { return playLabel(a, this.names()); }
 
-  private advance(n: number) {
+  private advance(n: number, skip = false) {
     const total = this.game()?.atBats.length ?? 0;
     this.revealed.set(Math.min(n, total));
     if (this.current()) setWatched(this.current()!, this.revealed());
     this.cardOpen.set(false);
-    if (this.revealed() >= total && this.done()) this.step.set('final');
+    if (this.revealed() >= total && this.done() && (skip || !stealAt(this.game(), total))) this.step.set('final');
   }
 
   /** To the final screen, or to the next question of a manager game (which then says what happened on the way). */
@@ -1353,8 +1390,9 @@ export class ChallengeFlow {
     const from = this.revealed(), g = this.game();
     this.openGame.set(false);
     this.since.set(this.managerCall() && g ? sinceText(g.atBats.slice(from), this.names()) : '');
-    this.lastCall.set(null); this.changeNote.set(null);
-    voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(g?.atBats.length ?? 0);
+    this.skippedFrom.set(this.managerCall() ? from : null);
+    this.lastCall.set(null); this.told.set(-1);
+    voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(g?.atBats.length ?? 0, true);
   }
 
   protected watchAgain() { this.clearPlay(); this.revealed.set(0); if (this.current()) setWatched(this.current()!, 0); this.step.set('play'); }

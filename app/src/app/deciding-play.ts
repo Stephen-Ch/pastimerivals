@@ -2,6 +2,7 @@
 import { Component, computed, input } from '@angular/core';
 import type { CAtBat, CGame } from './challenge-api';
 import { scoreParts } from './inning';
+import { endedOnSteal } from './moves';
 import { lastName } from './scoreboard';
 
 /** Index of the deciding play: the play that put the winner ahead for good (the go-ahead play the loser never answered).
@@ -69,6 +70,8 @@ export function decidingCard(g: CGame | null | undefined, you: number | null, na
   if (i === null) return null;
   const a = g.atBats[i], who = `${lastName(a.batter.name)} ${a.batter.year}`, side = a.battingSide;
   if (g.winner !== 0 && g.winner !== 1) {
+    const thief = endedOnSteal(g);
+    if (thief) return { word: 'OUT', line: `Tied after ${g.innings ?? 1}. Final out: ${lastName(thief.in.name)} ${thief.in.year}, caught stealing.`, side: thief.side };
     // A half stopped by the 30-batter cap can end on a hit or walk: then it is the last play, not the final out (diff review 1).
     const out = a.outcome === 'k' || (a.outcome === 'oip' && !isError(a));
     return { word: playWord(a), line: `Tied after ${g.innings ?? 1}. ${out ? `Final out: ${who} ${outVerb(a)}` : `Last play: ${who} ${playVerb(a)}`}.`, side };

@@ -17,8 +17,8 @@
       @if (at() === 0 && day()) { <p class="note"><strong>Today's game.</strong> Same players and same opponent for everyone. One try. Each time, pick one of the three.</p> }
       @else if (at() === 0 && friend()) { <p class="note">Your team for 3 innings against your friend. Each time, pick one of the three.</p> }
       @else if (at() === 0) { <p class="note">You manage a 3-inning game. Each time, pick one of the three.</p> }
-      @else if (kind() === 'bench') { <p class="note">Three pinch hitters for the big moments.</p> }
-      @else if (kind() === 'pen') { <p class="note">{{ friend() ? 'Three relievers. Next you say who pitches each inning.' : 'Three relievers to call on.' }}</p> }
+      @else if (kind() === 'bench') { <p class="note">A star, a fast man to steal a base, and a spare bat.</p> }
+      @else if (kind() === 'pen') { <p class="note">{{ friend() ? 'Three relievers. Next you say who pitches each inning.' : 'A closer and two more. Each pitches one inning at most.' }}</p> }
     </div>
     @if (at() < 10) {
       <div class="offers">
@@ -34,11 +34,11 @@
       </div>
       @if (at() > 0) { <p class="sofar"><strong>Your team</strong> @for (p of team(); track p.slot) { <span>{{ p.slot === 0 ? 'P' : p.slot }}. {{ lastName(p.choices[0].name) }}</span> } </p> }
     } @else {
-      <div class="groups">
+      <div class="groups" [class.jobs]="jobs().length">
         @for (o of choices(); track o[0].id) {
           <button type="button" class="offer group" (click)="tap($index)">
             @for (c of o; track c.id) {
-              <span class="mate"><span class="nm">{{ c.name }}</span> <span class="yr">{{ c.year }}<span class="hand"> · {{ hand(c) }}</span></span>
+              <span class="mate"><span class="nm">{{ c.name }}</span>@if (jobs()[$index]; as j) { <span class="job">{{ j }}</span> } <span class="yr">{{ c.year }}<span class="hand"> · {{ hand(c) }}</span></span>
                 <span class="st">@for (s of stats(c); track s[0]) { <span><b>{{ s[1] }}</b> {{ s[0] }}</span> }</span></span>
             }
           </button>

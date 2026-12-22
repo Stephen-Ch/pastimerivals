@@ -1,7 +1,8 @@
 :host { display: flex; flex-direction: column; gap: 6px; margin: auto 0; min-height: 0; }
 .where { margin: 0; font: 600 .95rem/1.25 var(--display); letter-spacing: .02em; color: var(--accent-text); }
 .ask { margin: 0; font-size: 1.25rem; line-height: 1.2; }
-.next, .since, .cost { margin: 0; font-size: .88rem; color: var(--text-secondary); }
+.next, .since, .cost, .news { margin: 0; font-size: .88rem; color: var(--text-secondary); }
+.news { font-weight: 600; color: var(--text-primary); }
 .since { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .opts { display: grid; gap: 8px; margin: 4px 0; }
 .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 60px; padding: 8px 12px; text-align: left; font: inherit; cursor: pointer;
@@ -17,16 +18,17 @@ pr-face { width: 40px; height: 48px; }
 .odds { display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; justify-content: end; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
 .odds b { font: 600 1.5rem/1.1 var(--display); }
 .odds .more { grid-column: 1 / -1; }
-@media (max-height: 640px) and (orientation: portrait) { .opt { min-height: 48px; padding: 3px 8px; } pr-face { width: 30px; height: 38px; } .opts { gap: 5px; margin: 2px 0; } .ask { font-size: 1.02rem; } :host { gap: 2px; } .since { -webkit-line-clamp: 1; line-clamp: 1; } }
+@media (max-height: 640px) and (orientation: portrait) { .opt { min-height: 48px; padding: 3px 8px; } pr-face { width: 30px; height: 38px; } .opts { gap: 5px; margin: 2px 0; } .ask { font-size: 1.02rem; } :host { gap: 2px; } .since { -webkit-line-clamp: 1; line-clamp: 1; }
+  .who { grid-template-columns: auto 1fr; column-gap: 6px; } .nm { grid-column: 1 / -1; grid-row: 2; font-size: .92rem; } .tag, .yr { white-space: nowrap; } .hand { display: none; } .cost { font-size: .8rem; } }
 @media (orientation: landscape) and (max-height: 500px) {
   :host { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; align-items: baseline; }
   .where { font-size: .85rem; } .next { text-align: right; } .ask { grid-column: 1 / -1; grid-row: 2; font-size: .98rem; } .since { display: none; }
-  .next, .cost { font-size: .8rem; }
-  .opts { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 5px; margin: 2px 0; } .cost { grid-column: 1 / -1; }
+  .next, .cost, .news { font-size: .8rem; }
+  .opts { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 5px; margin: 2px 0; } .cost, .news { grid-column: 1 / -1; } .news ~ .cost { display: none; }
   .opt { min-height: 44px; padding: 2px 8px; } pr-face { width: 28px; height: 36px; }
   .who { grid-template-columns: auto 1fr; column-gap: 6px; } .nm { grid-column: 1 / -1; font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tag, .yr { white-space: nowrap; }
   .hand { display: none; } .tag { grid-row: 2; } .yr { grid-row: 2; font-size: .72rem; overflow: hidden; }
   .odds b { font-size: 1.2rem; } .odds span { font-size: .7rem; }
 }
-@media (min-width: 700px) and (min-height: 501px) { .opts { grid-template-columns: 1fr 1fr; gap: 14px; margin: 10px 0; } .opt { min-height: 120px; padding: 12px 16px; } pr-face { width: 76px; height: 92px; } .ask { font-size: 1.7rem; } .nm { font-size: 1.15rem; } .odds b { font-size: 2rem; } }
+@media (min-width: 700px) and (min-height: 501px) { .opts { grid-template-columns: 1fr 1fr; gap: 14px; margin: 10px 0; } .opt { min-height: 120px; padding: 12px 16px; } pr-face { width: 76px; height: 92px; } .ask { font-size: 1.7rem; } .nm { font-size: 1.15rem; } .odds b { font-size: 2rem; } .odds { grid-template-columns: auto; } .nm { overflow-wrap: anywhere; } }
 @media (max-width: 359px), (max-width: 600px) and (max-height: 500px) { pr-face { display: none; } }

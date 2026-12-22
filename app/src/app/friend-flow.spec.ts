@@ -59,7 +59,7 @@ describe('road to 9, round 3: friend games on screen', () => {
   });
 
   it('3A: eleven picks, no bench, a plan, and the link; the manager drafts are left alone', async () => {
-    localStorage.setItem('pr_manager_draft', 'kept'); localStorage.setItem('pr_last_team', 'team');
+    localStorage.setItem('pr_manager_draft_2', 'kept'); localStorage.setItem('pr_last_team_2', 'team');
     const m = await mount({ startMode: 'invite' });
     await m.tap(/Draft a team, 3 innings/);
     expect(m.text()).toContain('1 of 11'); expect(m.text()).not.toMatch(/Quick inning|last team/i); expect(m.el.querySelectorAll('.dots i').length).toBe(11);
@@ -73,7 +73,7 @@ describe('road to 9, round 3: friend games on screen', () => {
     expect([b.mode, b.plan, b.team]).toEqual(['draft3', PLAN, 'Erie Kingfishers']); expect(b.picks).toEqual(body13);
     expect(m.c.step()).toBe('shared'); expect(loadFriendDraft('new')).toBeNull();
     await m.tap('Send to a friend'); expect(shared[0]).toContain('3 innings');
-    expect([localStorage.getItem('pr_manager_draft'), localStorage.getItem('pr_last_team')]).toEqual(['kept', 'team']);
+    expect([localStorage.getItem('pr_manager_draft_2'), localStorage.getItem('pr_last_team_2')]).toEqual(['kept', 'team']);
   });
 
   it('3A: the friend is told what it is, gets the cards of that game, bats first and can only pick again', async () => {

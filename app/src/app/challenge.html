@@ -313,7 +313,7 @@
         <!-- Road to 9, 1A: the manager's call takes the at-bat's place; the scoreboard stays. -->
         <main class="flex call-main">
           <h1 #stepTitle tabindex="-1" class="sr-only">Your call</h1>
-          <pr-call-card [manifest]="manifest()" [call]="managerCall()!" [busy]="busy()" [since]="since()" (answer)="answerCall($event)" />
+          <pr-call-card [manifest]="manifest()" [call]="managerCall()!" [busy]="busy()" [since]="since()" [news]="news()" (answer)="answerCall($event)" />
           @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
           @if (resumed()) { <ng-container [ngTemplateOutlet]="another" /> }
         </main>
@@ -329,7 +329,7 @@
                             [seed]="s.ab.seed" [deco]="deco().deco" [side]="artFor(s)" [windup]="s.windup" [cf]="s.cf ?? null" [call]="callOf(s.ab)" [fielders]="fieldersFor(s.ab)" [look]="parkLook()" [play]="playOf(s.ab)" [onBase]="menOf(s.ab)" [quietCaption]="announcer()" [held]="!scene()" (cue)="onCue($event)" (boardChange)="liveCount.set($event)" (done)="sceneDone()">
               @if (!scene()) {
                 <div sceneOver class="ll-held">
-                  @if (lastCall()) { <p class="result-word" role="status" [style.background]="wordColors().bg" [style.color]="wordColors().fg" [style.border-top-color]="wordColors().edge">@if (isInningGame() && yourSide() !== null && lastSide() !== null) { <span class="team-chip" aria-hidden="true" [style.background]="sideColor(lastSide()!)" [style.color]="chipInk(lastSide()!)">{{ lastSide() === yourSide() ? 'YOU' : 'THEM' }}</span> }{{ lastCall() }}</p> }
+                  @if (lastCall()) { <p class="result-word" role="status" [class.steal]="!!stealOn()" [style.background]="wordColors().bg" [style.color]="wordColors().fg" [style.border-top-color]="wordColors().edge">@if (isInningGame() && yourSide() !== null && lastSide() !== null) { <span class="team-chip" aria-hidden="true" [style.background]="sideColor(lastSide()!)" [style.color]="chipInk(lastSide()!)">{{ lastSide() === yourSide() ? 'YOU' : 'THEM' }}</span> }{{ lastCall() }}</p> }
                   @if (baseText()) { <p class="held-line">{{ baseText() }}</p> }
                   @if (heldExtras().length) { <p class="ll-extras">{{ heldExtras().join(' ') }}</p> }
                 </div>
@@ -340,7 +340,8 @@
                   @if (halfCard()) { <p class="ll-half">{{ halfCard() }}</p> }
                   @if (pitchNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
                   @if (extraNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
-                  @if (nextAtBat(); as n) {
+                  @if (stealDue(); as m) { <p class="ll-next team-edge" [style.border-left-color]="sideColor(m.side)">{{ goingLine(m) }}</p> }
+                  @else if (nextAtBat(); as n) {
                     @let tag = isInningGame() ? ownTag(n.battingSide) : '';
                     <p class="ll-next" [class.team-edge]="isInningGame()" [style.border-left-color]="isInningGame() ? sideColor(n.battingSide) : null">Next: {{ isInningGame() ? halfLabel(n.inning ?? 1, n.battingSide) : roundLabel(n) }} ·
                       <span class="full">{{ n.batter.name }} {{ n.batter.year }}{{ tag ? ' (' + tag + ')' : '' }} vs {{ n.pitcher.name }} {{ n.pitcher.year }}</span><span class="short">{{ lastName(n.batter.name) }} {{ n.batter.year }}@if (tag) { <span class="tag">{{ ' (' + tag + ')' }}</span> } vs {{ lastName(n.pitcher.name) }} {{ n.pitcher.year }}</span></p>
@@ -352,7 +353,7 @@
           }
         } @else {
           <section class="result" [class.team-edge]="isInningGame() && !!nextAtBat()" [style.border-left-color]="isInningGame() && nextAtBat() ? sideColor(nextAtBat()!.battingSide) : null">
-            @if (lastCall()) { <p class="outcome-tag" role="status">@if (isInningGame() && yourSide() !== null && lastSide() !== null) { <span class="team-chip" aria-hidden="true" [style.background]="sideColor(lastSide()!)" [style.color]="chipInk(lastSide()!)">{{ lastSide() === yourSide() ? 'YOU' : 'THEM' }}</span> }{{ lastCall() }}</p> }
+            @if (lastCall()) { <p class="outcome-tag" role="status" [class.steal]="!!stealOn()">@if (isInningGame() && yourSide() !== null && lastSide() !== null) { <span class="team-chip" aria-hidden="true" [style.background]="sideColor(lastSide()!)" [style.color]="chipInk(lastSide()!)">{{ lastSide() === yourSide() ? 'YOU' : 'THEM' }}</span> }{{ lastCall() }}</p> }
             @if (pbpRecap().length) { <p class="base-line">{{ pbpRecap().join(' ') }}</p> }
             @else if (baseText()) { <p class="base-line">{{ baseText() }}</p> }
             @if (halfCard()) { <p class="half-card">{{ halfCard() }}</p> }
@@ -370,11 +371,13 @@
         }
       </main>
       <div class="actions">
-        @if (managerCall() && !nextAtBat() && !scene()) {
+        @if (managerCall() && !nextAtBat() && !scene() && !stealDue()) {
           <button class="primary big wide" type="button" (click)="openCard()">Make the call</button>
         } @else {
-          <button class="primary big" type="button" (click)="pitch()" [disabled]="!!scene() || !nextAtBat() || loadingArt()">{{ loadingArt() ? 'Loading art' : 'Pitch' }}</button>
-          <button type="button" class="link small skip-link" (click)="skipToFinal()">{{ managerCall() ? 'Skip to my next call' : 'Skip to final' }}</button>
+          @if (stealDue()) { <button class="primary big" type="button" (click)="showSteal()">See the steal</button> }
+          @else if (overOnSteal()) { <button class="primary big wide" type="button" (click)="toFinal()">See the final</button> }
+          @else { <button class="primary big" type="button" (click)="pitch()" [disabled]="!!scene() || !nextAtBat() || loadingArt()">{{ loadingArt() ? 'Loading art' : 'Pitch' }}</button> }
+          @if (!overOnSteal()) { <button type="button" class="link small skip-link" (click)="skipToFinal()">{{ managerCall() ? 'Skip to my next call' : 'Skip to final' }}</button> }
         }
       </div>
       }
@@ -415,8 +418,8 @@
             @for (h of halvesList(); track h.label) {
               <p class="half-head"><i class="pill" aria-hidden="true" [style.background]="sideColor(h.plays[0].battingSide)"></i>{{ h.label }} · {{ teamWord(h.plays[0].battingSide) }}</p>
               <ol class="plays">
-                @for (a of h.plays; track a.index) {
-                  <li>{{ a.batter.name }}: <strong>{{ shortLabel(a) }}</strong>@if (a.points) {, {{ a.points }} {{ a.points === 1 ? 'run' : 'runs' }}}</li>
+                @for (r of h.rows; track $index) {
+                  <li>{{ r.who }}: <strong>{{ r.what }}</strong>@if (r.runs) {, {{ r.runs }} {{ r.runs === 1 ? 'run' : 'runs' }}}</li>
                 }
               </ol>
             }

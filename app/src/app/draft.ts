@@ -4,7 +4,7 @@ import { capi, ChallengeError, CSlot, DraftCard, DraftOffer } from './challenge-
 import { ordinal } from './inning';
 import { Face } from './face';
 import { changePlan, dropFriendDraft, FIRST_PLAN, FRIEND_TAPS, friendOffersAt, friendPicks, keepFriendDraft, loadFriendDraft, Plan, planOptions } from './friend';
-import { DRAFT_TAPS, draftPicks, draftStats, isOffer, keepDraft, loadDraft, loadTeam16, offersAt } from './manager';
+import { BENCH_JOBS, DRAFT_TAPS, draftPicks, draftStats, isOffer, keepDraft, loadDraft, loadTeam16, offersAt, PEN_JOBS } from './manager';
 import { dayWords } from './record';
 import { lastName } from './scoreboard';
 
@@ -85,7 +85,7 @@ export class Draft implements OnInit {
 
   protected async fetchOffer() {
     this.failed.set(false); this.offer.set(null); this.taps.set([]);
-    try { const d = await capi.draft(!!this.day(), this.invited() ? this.friend() : null); if (isOffer(d) && (d.day ?? null) === this.day()) this.offer.set(d); else if (isOffer(d) && d.day) this.stale.emit(); else this.failed.set(true); } catch (e) { if (this.invited() && e instanceof ChallengeError && e.status === 404) this.gone.emit(); else this.failed.set(true); }
+    try { const d = await capi.draft(!!this.day(), !this.friend() ? null : this.invited() ? this.friend() : 'new'); if (isOffer(d) && (d.day ?? null) === this.day()) this.offer.set(d); else if (isOffer(d) && d.day) this.stale.emit(); else this.failed.set(true); } catch (e) { if (this.invited() && e instanceof ChallengeError && e.status === 404) this.gone.emit(); else this.failed.set(true); }
   }
 
   protected tap(i: number) { if (!this.ready()) this.taps.update(t => [...t, i]); }
@@ -95,6 +95,8 @@ export class Draft implements OnInit {
   protected done() { if (this.friend()) this.lock.emit({ picks: this.team(), plan: this.plan() }); else this.play.emit(this.team()); }
 
   protected readonly isPit = (c: DraftCard) => c.pos === 'P' || this.kind() === 'starter' || this.kind() === 'pen';
+  /** The manager game's bench and bullpen name each man's job; a friend game has no such jobs. */
+  protected readonly jobs = computed(() => this.friend() ? [] : this.kind() === 'bench' ? BENCH_JOBS : this.kind() === 'pen' ? PEN_JOBS : []);
   protected stats(c: DraftCard) { return draftStats(c.line, this.isPit(c)); }
   protected art(c: DraftCard) {
     const m = this.manifest(), pit = this.at() === 0;

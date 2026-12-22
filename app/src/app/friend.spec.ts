@@ -30,14 +30,14 @@ describe('road to 9, 3A: draft and plan', () => {
     expect(nowPitching(g, 99)).toBeNull(); expect(nowPitching(null, 0)).toBeNull();
   });
   it('a draft is kept per game, five at most, and leaves the manager drafts alone', () => {
-    localStorage.setItem('pr_manager_draft', 'mine'); localStorage.setItem('pr_last_team', 'team');
+    localStorage.setItem('pr_manager_draft_2', 'mine'); localStorage.setItem('pr_last_team_2', 'team');
     keepFriendDraft({ id: 'A', offer: MG_DRAFT, taps: [1], plan: FIRST_PLAN }); keepFriendDraft({ id: 'new', offer: MG_DRAFT, taps: [2, 2], plan: [0, 0, 0] });
     expect(loadFriendDraft('A')!.taps).toEqual([1]); expect(loadFriendDraft('new')!.plan).toEqual([0, 0, 0]);
     dropFriendDraft('A'); expect(loadFriendDraft('A')).toBeNull(); expect(loadFriendDraft('new')).not.toBeNull();
     for (let i = 0; i < 9; i++) keepFriendDraft({ id: 'g' + i, offer: MG_DRAFT, taps: [], plan: FIRST_PLAN });
     expect(loadFriendDraft('g3')).toBeNull(); expect(loadFriendDraft('g4')).not.toBeNull();
     keepFriendDraft({ id: 'bad', offer: MG_DRAFT, taps: [], plan: [0, 10, 0] }); expect(loadFriendDraft('bad')).toBeNull();
-    expect([localStorage.getItem('pr_manager_draft'), localStorage.getItem('pr_last_team')]).toEqual(['mine', 'team']);
+    expect([localStorage.getItem('pr_manager_draft_2'), localStorage.getItem('pr_last_team_2')]).toEqual(['mine', 'team']);
   });
 });
 

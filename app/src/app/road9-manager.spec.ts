@@ -4,7 +4,8 @@ import { ChallengeFlow } from './challenge';
 import { voice } from './audio';
 import { inningResult } from './inning';
 import { CGame, CView, ManagerReply } from './challenge-api';
-import { callCost, callText, draftPicks, draftStats, DRAFT_TAPS, loadGame, takenOut } from './manager';
+import { callCost, callText, draftPicks, draftStats, DRAFT_TAPS, loadGame } from './manager';
+import { moveLine } from './moves';
 import { MG_ANSWERS, MG_CALLS, MG_DRAFT, MG_VIEW, mgView } from './manager-fixture';
 import { vsFromSearch } from './app';
 
@@ -37,9 +38,10 @@ describe('road to 9, 1A: the words on a call card', () => {
     expect(callText(bat)).toEqual({ title: 'Runner on first, 0 out', ask: 'Let Smith bat, or pinch hit?', next: 'Pitching: Mathewson' });
   });
   it('a player who left the game is named, once a change is made', () => {
-    expect(takenOut(MG_CALLS[0], 13)).toBe('Jason Motte comes in to pitch for Pascual Perez.');
-    expect(takenOut(MG_CALLS[4], MG_CALLS[4].options[0].slot)).toMatch(/ bats for Red Smith\.$/);
-    expect(takenOut(MG_CALLS[0], 0)).toBeNull();
+    const [motte, , smith] = MG_VIEW.game!.moves!;
+    expect(moveLine(motte, 0)).toBe('Jason Motte comes in to pitch for Pascual Perez.');
+    expect(moveLine(smith, 0)).toMatch(/ bats for Red Smith\.$/);
+    expect(MG_VIEW.game!.moves!.length).toBe(MG_ANSWERS.filter(a => a).length);
   });
 });
 

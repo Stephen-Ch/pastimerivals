@@ -17,7 +17,11 @@ export interface CGame {
   lineScore?: number[][]; innings?: number; lineupSources?: string[][];
   /** Road to 9: 3 for a manager game; missing = the one-inning game. */
   scheduledInnings?: number;
+  /** Deeper calls: steals and changes, in order; missing on games made before them. */
+  moves?: GameMove[];
 }
+/** What happened before at-bat number beforePlay. A steal: in = the runner, out = the man he ran for (the same man when he went himself). */
+export interface GameMove { beforePlay: number; inning: number; side: number; kind: 'safe' | 'caught' | 'pitcher' | 'hitter'; in: CPlayer; out: CPlayer; }
 export type GameMode = 'classic' | 'inning';
 /** Plan 38: era rules of a game (or of a home team being picked). batters = 9 with the DH, 8 when the pitcher bats. */
 export interface CEra { dh: boolean; runnerOnSecond: boolean; season: number; batters: number; }
@@ -57,9 +61,13 @@ export interface DraftOffer { starters: DraftCard[]; bats: DraftCard[][]; benche
   /** 2A: the date of a daily draft. */
   day?: string | null; }
 /** Road to 9, 1A: one manager question. Odds are against the pitcher (a bat) or the average of the next hitters (a pitcher). */
-export interface CallChoice { slot: number; player: CPlayer; onBase: number; hr: number; k: number; }
-export interface ManagerCall { number: number; kind: 'inning' | 'jam' | 'bat'; beforePlay: number; inning: number; outs: number; bases: (string | null)[]; totals: [number, number];
-  pitcher: CPlayer; next: CPlayer[]; keep: CallChoice; options: CallChoice[]; inningsLeft: number; }
+export interface CallChoice { slot: number; player: CPlayer; onBase: number; hr: number; k: number;
+  /** A steal: the chance to make it (slot 20 = send the man on first, 21 = the fast man runs for him); then player = the runner. */
+  safe?: number | null; }
+export interface ManagerCall { number: number; kind: 'inning' | 'jam' | 'bat' | 'steal'; beforePlay: number; inning: number; outs: number; bases: (string | null)[]; totals: [number, number];
+  pitcher: CPlayer; next: CPlayer[]; keep: CallChoice; options: CallChoice[]; inningsLeft: number;
+  /** He has pitched his inning: one of the options it must be. */ mustChange?: boolean;
+  /** Men left on that bench or in that bullpen. */ left?: number; }
 /** The game up to the open question, or the finished game (token and call null). saved false then = the daily limit refused the save. */
 export interface ManagerReply { token: string | null; call: ManagerCall | null; view: CView; key: string | null; saved: boolean; day?: string | null; }
 

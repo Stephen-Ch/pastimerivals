@@ -1,4 +1,4 @@
-import type { CallChoice, CAtBat, CPlayer, CSlot, CView, DraftCard, DraftOffer, ManagerCall } from './challenge-api';
+import type { CAtBat, CPlayer, CSlot, CView, DraftCard, DraftOffer, ManagerCall } from './challenge-api';
 import { basesPhrase, ordinal, playLabel } from './inning';
 import { lastName } from './scoreboard';
 
@@ -36,24 +36,25 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export function callText(c: ManagerCall): { title: string; ask: string; next: string } {
   const names = c.next.map(p => lastName(p.name)).join(', '), him = lastName(c.keep.player.name);
-  if (c.kind === 'inning') return { title: `Top of the ${ordinal(c.inning)}`, ask: 'Who pitches this inning?', next: `Up next: ${names}` };
+  if (c.kind === 'inning') return { title: `Top of the ${ordinal(c.inning)}`, ask: c.mustChange ? `${him} is done. Who pitches this inning?` : 'Who pitches this inning?', next: `Up next: ${names}` };
   const title = `${basesPhrase(c.bases).replace(/\.$/, '')}, ${plural(c.outs, 'out', 'outs').replace(/^0 outs$/, '0 out')}`;
+  if (c.kind === 'steal') return { title, ask: `${c.options[0].slot === SEND_HIM ? `Send ${lastName(c.options[0].player.name)}` : `Put ${lastName(c.options[0].player.name)} in to run`}, or let ${him} hit?`, next: `Pitching: ${lastName(c.pitcher.name)}. On deck: ${lastName(c.next[1]?.name ?? '')}` };
   return c.kind === 'jam' ? { title, ask: `Leave ${him} in, or call the bullpen?`, next: `Up next: ${names}` }
     : { title, ask: `Let ${him} bat, or pinch hit?`, next: `Pitching: ${lastName(c.pitcher.name)}` };
 }
 
 /** What a change costs: who is left, and how much game there is to need them. */
 export function callCost(c: ManagerCall): string {
-  const left = plural(c.options.length, c.kind === 'bat' ? 'bench bat' : 'reliever', c.kind === 'bat' ? 'bench bats' : 'relievers');
-  return `${left} left, ${c.inningsLeft > 0 ? `${plural(c.inningsLeft, 'inning', 'innings')} to go` : c.inning > 3 ? 'extra innings' : 'last inning'}. No re-entry.`;
+  const bench = c.kind === 'bat' || c.kind === 'steal', left = plural(c.left ?? c.options.length, bench ? 'bench bat' : 'reliever', bench ? 'bench bats' : 'relievers');
+  return `${left} left, ${c.inningsLeft > 0 ? `${plural(c.inningsLeft, 'inning', 'innings')} to go` : c.inning > 3 ? 'extra innings' : 'last inning'}. ${c.kind === 'steal' ? 'Caught is an out.' : bench ? 'No re-entry.' : 'A reliever pitches one inning.'}`;
 }
 
-/** "Jason Motte comes in to pitch for Pascual Perez." Null when nothing changed. */
-export function takenOut(c: ManagerCall, answer: number): string | null {
-  const o: CallChoice | undefined = c.options.find(x => x.slot === answer);
-  if (!o) return null;
-  return c.kind === 'bat' ? `${o.player.name} bats for ${c.keep.player.name}.` : `${o.player.name} comes in to pitch for ${c.keep.player.name}.`;
-}
+// ---- The bench and the bullpen: every man has a job ----
+export const SEND_HIM = 20;
+/** What the button of a man with a job says. */
+export const JOB_TAGS: Record<number, string> = { 10: 'Pinch hit · star', 11: 'Fast man hits', 13: 'Bring in · closer', 20: 'Send him', 21: 'Fast man runs' };
+/** The three men of a bench or a bullpen choice in the draft. */
+export const BENCH_JOBS = ['Star', 'Fast man', 'Spare bat'], PEN_JOBS = ['Closer', 'Reliever', 'Reliever'];
 
 /** The plays skipped on the way to a question, in a few words: the ones that scored, else the latest four. */
 export function sinceText(plays: CAtBat[], names: Map<string, string>): string {
@@ -64,8 +65,8 @@ export function sinceText(plays: CAtBat[], names: Map<string, string>): string {
 /** Newest season on both full teams (starters, bench and bullpen): one voice and one crowd for the whole game. */
 export const newestOf = (teams: CPlayer[][]): number => Math.max(1901, ...teams.flatMap(t => t.map(p => p.year)));
 
-// ---- Kept on this device, so a reload carries on ----
-const GAME_KEY = 'pr_manager_game', DRAFT_KEY = 'pr_manager_draft', DAILY_DRAFT_KEY = 'pr_daily_draft', TEAM_KEY = 'pr_last_team';
+// ---- Kept on this device, so a reload carries on (_2: drafts with a star, a fast man and a closer; older ones have none) ----
+const GAME_KEY = 'pr_manager_game', DRAFT_KEY = 'pr_manager_draft_2', DAILY_DRAFT_KEY = 'pr_daily_draft_2', TEAM_KEY = 'pr_last_team_2';
 /** token null = the game is over but the server did not save it (daily limit), so this is the only copy. */
 export interface SavedGame { token: string | null; call: ManagerCall | null; view: CView; revealed: number;
   /** 2A: the date of a daily game; missing = an ordinary one. */

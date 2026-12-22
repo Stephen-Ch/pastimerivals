@@ -1,5 +1,6 @@
 import { CAtBat, CGame, CPlayer, CSlot } from './challenge-api';
 import { label, PlayFacts, ServerOutType } from './logic';
+import { isSteal, movesOf } from './moves';
 
 /** Plan 38: helpers for inning games (base line, half labels, line score, lineup rules). Pure functions, no Angular. */
 
@@ -107,7 +108,7 @@ export function baseLine(ab: CAtBat, names: Map<string, string>, lastOfGame: boo
 export interface Spot { inning?: number; battingSide: number; }
 
 /** "Middle of the 1st: A 2, B 0" after a top half; "End of the 1st" after a bottom half. Null when the half goes on or the game is over. */
-export function halfChange(ab: CAtBat, next: Spot | null, score: [number, number], name: (side: number) => string, capped: boolean): string | null {
+export function halfChange(ab: Pick<CAtBat, 'inning' | 'battingSide' | 'outsAfter'>, next: Spot | null, score: [number, number], name: (side: number) => string, capped: boolean): string | null {
   if (!next || ab.inning === undefined) return null;
   if (next.inning === ab.inning && next.battingSide === ab.battingSide) return null;
   const when = ab.battingSide === 1 ? `Middle of the ${ordinal(ab.inning)}` : `End of the ${ordinal(ab.inning)}`;
@@ -136,14 +137,20 @@ export function playLabel(a: CAtBat, names: Map<string, string>): string {
   return (a.outcome === 'oip' && OUT_WORD[a.outType ?? '']) || label(a.outcome);
 }
 
+/** One line of the final list: an at-bat, or a steal between two of them. */
+export interface PlayRow { who: string; what: string; runs: number; }
 /** Plays grouped by half for the final list. */
-export function halves(game: CGame): { label: string; plays: CAtBat[] }[] {
-  const out: { label: string; plays: CAtBat[] }[] = [];
+export function halves(game: CGame): { label: string; plays: CAtBat[]; rows: PlayRow[] }[] {
+  const out: { label: string; plays: CAtBat[]; rows: PlayRow[] }[] = [], names = namesOf(game), steals = movesOf(game).filter(isSteal);
+  // A steal always follows an at-bat of its own half, so it goes at the end of the half on the list so far.
+  const add = (i: number) => steals.filter(m => m.beforePlay === i).forEach(m => out[out.length - 1]?.rows.push({ who: m.in.name, what: m.kind === 'safe' ? 'Stole second' : 'Caught stealing', runs: 0 }));
   for (const a of game.atBats) {
+    add(a.index);
     const label = halfLabel(a.inning ?? 1, a.battingSide);
-    if (!out.length || out[out.length - 1].label !== label) out.push({ label, plays: [] });
-    out[out.length - 1].plays.push(a);
+    if (!out.length || out[out.length - 1].label !== label) out.push({ label, plays: [], rows: [] });
+    out[out.length - 1].plays.push(a); out[out.length - 1].rows.push({ who: a.batter.name, what: playLabel(a, names), runs: a.points });
   }
+  add(game.atBats.length);
   return out;
 }
 

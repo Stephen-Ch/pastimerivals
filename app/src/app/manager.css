@@ -30,3 +30,10 @@
 }
 @media (orientation: landscape) and (max-height: 500px) { .game:has(.fin) .call { font-size: 1.2rem; margin: 0; } .game:has(.fin) .pbp-result { margin: 0; font-size: .82rem; } .game:has(.fin) .flex { gap: 3px; padding-top: 0; } .game:has(.fin) .series { font-size: .88rem; line-height: 1.1; } .strip { display: none; }
   .kinds { grid-template-columns: 1fr 1fr; } .game:has(.kinds) .flex { grid-column: 1 / -1; } .kind { padding: 8px 12px; } }
+/* Deeper calls: SAFE! or OUT! lands after a beat. */
+.outcome-tag.steal, .result-word.steal { font: 600 clamp(2rem, 9vmin, 3.2rem)/1.1 var(--display); animation: steal .3s .35s backwards; }
+@keyframes steal { from { opacity: 0; transform: scale(1.8); } }
+.outcome-tag.steal { color: var(--accent-text); }
+@media (orientation: landscape) and (max-height: 500px) { .outcome-tag.steal, .result-word.steal { font-size: 1.4rem; } .scene-wrap > .result:has(.steal) { padding: 1px 12px; line-height: 1.2; } .result .outcome-tag.steal, .steal + .base-line { display: inline; margin-right: 8px; } }
+@media (max-height: 640px) { .scene-wrap > .result:has(.steal) > .muted { display: none; } }
+@media (prefers-reduced-motion: reduce) { .steal { animation: none; } }

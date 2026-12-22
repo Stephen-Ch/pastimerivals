@@ -1,29 +1,11 @@
 // Road to 9, 1A and 1B: the draft and the manager game in a real browser: fits every size, reload carries on, the ladder starts games.
 import { expect, Page, test } from '@playwright/test';
+import { fits } from './fits';
 import { serve } from './harness';
 import { MG_ANSWERS, MG_CALLS, MG_VIEW } from '../src/app/manager-fixture';
 
 const SIZES: [number, number][] = [[320, 568], [390, 844], [568, 320], [844, 390], [820, 1180], [1180, 820]];
 const btn = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
-
-/** Nothing scrolls (page or panel), nothing is cut off, every button is a real target and on screen. */
-async function fits(page: Page, where: string, panelMayScroll = false) {
-  await page.screenshot({ path: test.info().outputPath(where + '.png') });
-  const m = await page.evaluate(() => {
-    const d = document.documentElement, main = document.querySelector('main')!;
-    const vis = Array.from(document.querySelectorAll<HTMLElement>('.game button, .game h1:not(.sr-only), .game h2, .opt *, .offer *')).filter(e => e.getClientRects().length);
-    const name = (e: Element) => `${e.tagName}.${e.className} "${(e.textContent ?? '').trim().slice(0, 30)}"`;
-    return {
-      page: Math.max(d.scrollHeight - innerHeight, d.scrollWidth - innerWidth), panel: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth,
-      small: vis.filter(e => e.tagName === 'BUTTON' && !e.matches('.small, .voice-btn') && e.getBoundingClientRect().height < 43.5).map(name),
-      out: vis.filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1; }).map(name),
-      cut: vis.filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).textOverflow !== 'ellipsis').map(name),
-    };
-  });
-  expect.soft(m.page, `${where}: page scroll`).toBeLessThanOrEqual(0); expect.soft(m.side, `${where}: sideways`).toBeLessThanOrEqual(0);
-  if (!panelMayScroll) { expect.soft(m.panel, `${where}: panel scroll`).toBeLessThanOrEqual(0); expect.soft(m.out, `${where}: off screen`).toEqual([]); }
-  expect.soft(m.small, `${where}: small buttons`).toEqual([]); expect.soft(m.cut, `${where}: cut words`).toEqual([]);
-}
 
 for (const [w, h] of SIZES) test(`draft, calls, play and final fit ${w}x${h}`, async ({ context, page }, info) => {
   test.skip(info.project.name !== 'phone', 'sets its own sizes');
