@@ -5,7 +5,7 @@ export type Result = 'W' | 'L' | 'T';
 type Runs = [number, number];   // yours first
 /** open = started; saved = finished on the server, last plays not watched yet; done = the first result, which stands; lost = dropped for another game. */
 export interface DailyEntry { state: 'open' | 'saved' | 'done' | 'lost'; code: string | null; result?: Result; runs?: Runs; }
-interface GameEntry { code: string; result?: Result; runs?: Runs; }
+interface GameEntry { code: string; day?: string; result?: Result; runs?: Runs; }
 export interface GameRecord {
   v: 1; wins: number; losses: number; ties: number;
   /** The highest computer level beaten (0 = none). */
@@ -34,7 +34,7 @@ function change(f: (r: GameRecord) => void) {
 /** A game against the computer started on this device (day = the daily game of that date). */
 export function startGame(code: string, day?: string | null) {
   change(r => {
-    if (!r.games.some(g => g.code === code)) r.games = [...r.games, { code }].slice(-KEEP_GAMES);
+    if (!r.games.some(g => g.code === code)) r.games = [...r.games, day ? { code, day } : { code }].slice(-KEEP_GAMES);
     if (day && r.daily[day]?.state !== 'done') r.daily[day] = { state: 'open', code };
   });
 }
@@ -46,8 +46,9 @@ export function finishGame(v: CView, stored: boolean) {
   change(r => {
     const entry = r.games.find(x => x.code === v.code);
     if (!entry || entry.result) return;
-    const result: Result = g.winner === 0 ? 'W' : g.winner === 1 ? 'L' : 'T', runs: Runs = [g.totals[0], g.totals[1]], day = dayOfGame(r, v.code);
+    const result: Result = g.winner === 0 ? 'W' : g.winner === 1 ? 'L' : 'T', runs: Runs = [g.totals[0], g.totals[1]], day = entry.day;
     entry.result = result; entry.runs = runs;
+    if (day && r.daily[day]?.state === 'done') return;   // a second go at the day in another tab: the first result stands
     if (result === 'W') r.wins++; else if (result === 'L') r.losses++; else r.ties++;
     if (day) r.daily[day] = { state: 'done', code: stored ? v.code : null, result, runs };
     if (result !== 'W') return;
@@ -58,7 +59,7 @@ export function finishGame(v: CView, stored: boolean) {
 
 // ---- The daily game ----
 export const openDay = (r: GameRecord, day: string): DailyEntry | null => r.daily[day] ?? null;
-export const dayOfGame = (r: GameRecord, code: string): string | null => Object.keys(r.daily).find(d => r.daily[d].code === code) ?? null;
+export const dayOfGame = (r: GameRecord, code: string): string | null => r.games.find(g => g.code === code)?.day ?? Object.keys(r.daily).find(d => r.daily[d].code === code) ?? null;
 const move = (day: string, to: (e: DailyEntry) => DailyEntry) => change(r => { const e = r.daily[day]; if (e && e.state !== 'done') r.daily[day] = to(e); });
 export const saveDay = (day: string, code: string) => move(day, () => ({ state: 'saved', code }));
 export const dropDay = (day: string) => move(day, () => ({ state: 'lost', code: null }));

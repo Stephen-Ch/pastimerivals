@@ -38,7 +38,19 @@ describe('road to 9, 2E: runners', () => {
     const x = go(ab({ basesBefore: [null, 'b', null], outsBefore: 2, outsAfter: 3 })); expect(near(at(x, 'b', x.p.len)!.at, BASE2)).toBe(true);
     const y = go(ab({ outcome: 'single', outType: null, basesBefore: [null, null, 'c'], scored: ['c'], outsAfter: 0 })); expect(near(at(y, y.r.at(-1)!.id, y.p.len)!.at, BASE1)).toBe(true);
   });
-  it('nobody passes the man ahead of him, and nobody cuts across the infield', () => {
+  it('nobody cuts across the infield', () => {
     for (const { ab, p } of plays) { const rs = runnersOf(ab, p); for (let t = 0; t <= p.len; t += 0.05) for (const r of rs) { const e = runnerAt(r, t); if (!e) continue; const [x, y] = e.at, u = (x + y) / 127.3, v = (y - x) / 127.3; expect(Math.min(Math.abs(u), Math.abs(1 - u), Math.abs(v), Math.abs(1 - v)), `on the base path ${ab.index}`).toBeLessThan(0.02); } }
+  });
+  it('the third out and a walk-off wipe the bases: men still move up as they are pushed, and no two share a bag', () => {
+    const [a, b, c] = ['a', 'b', 'c'], cases: [Partial<CAtBat>, Record<string, readonly number[] | null>][] = [
+      [{ outcome: 'single', outType: null, basesBefore: [a, null, c], scored: [c], outsAfter: 1 }, { a: BASE2, me: BASE1, c: null }],
+      [{ outcome: 'double', outType: null, basesBefore: [a, b, c], scored: [c], outsAfter: 1 }, { a: BASE3, b: null, me: BASE2 }],
+      [{ basesBefore: [a, null, null], outsBefore: 2, outsAfter: 3 }, { a: BASE2, me: null }], [{ basesBefore: [a, null, c], outsBefore: 2, outsAfter: 3 }, { a: BASE2, c: BASE3 }],
+      [{ outType: 'fly', basesBefore: [a, null, null], outsBefore: 2, outsAfter: 3 }, { a: BASE1, me: null }],
+    ];
+    for (const [o, want] of cases) { const x = go(ab(o)); for (const [who, spot] of Object.entries(want)) { const e = at(x, who === 'me' ? x.r.at(-1)!.id : who, x.p.len); if (spot) expect(near(e!.at, spot), `${JSON.stringify(o)} ${who}`).toBe(true); else expect(e, `${JSON.stringify(o)} ${who}`).toBeNull(); } }
+  });
+  it('nobody passes the man ahead of him', () => {
+    for (const { ab: q, p } of plays) { const rs = runnersOf(q, p).sort((x, y) => x.from - y.from); for (let t = 0; t <= p.len; t += 0.05) { const s = rs.filter(r => runnerAt(r, t)).map(r => { const u = r.t1 > r.t0 ? Math.min(1, Math.max(0, (t - r.t0) / (r.t1 - r.t0))) : 1; return r.from + (r.to - r.from) * u; }); for (let k = 1; k < s.length; k++) expect(s[k - 1], `${q.index} at ${t.toFixed(2)}`).toBeLessThan(s[k] + 0.001); } }
   });
 });

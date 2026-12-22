@@ -22,4 +22,6 @@ button.outline:disabled { border-color: var(--border); color: var(--text-seconda
 .bar-odds.slim .seg { height: 50%; opacity: .4; }
 .bar-odds.slim .seg.hit { height: 100%; min-width: 6px; opacity: 1; }
 .chance-tag { flex: none; margin: 0 0 4px; font-size: .8rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Over the held scene's top corner, so the scene keeps its height; above the big word's plate. */
+.chance-tag.with-stage { position: relative; z-index: 3; align-self: flex-start; box-sizing: border-box; height: 20px; margin: 0 0 -20px 6px; padding: 2px 8px; border-radius: 0 0 6px 6px; background: rgb(0 0 0 / .72); color: #fff; line-height: 16px; max-width: calc(100% - 12px); }
 @media (orientation: landscape) and (max-height: 500px) { .chance-tag.with-stage { display: none; } .chance-tag { grid-column: 1 / -1; } }

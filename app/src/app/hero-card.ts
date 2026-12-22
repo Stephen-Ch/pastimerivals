@@ -23,6 +23,7 @@ import { heroOf } from './hero';
     .nm { font-size: 1.15rem; font-weight: 700; line-height: 1.2; } .nm span { font-weight: 400; color: var(--text-secondary); }
     .ln { font-size: .92rem; line-height: 1.25; }
     @media (max-height: 640px) { pr-face { width: 44px; height: 52px; } .hero { padding: 4px 8px; } .nm { font-size: 1rem; } .ln { font-size: .84rem; } }
+    @media (max-width: 699px) and (orientation: landscape) and (max-height: 500px) { pr-face, .tag { display: none; } .hero { padding: 2px 8px; } .nm, .ln { display: inline; font-size: .8rem; margin-right: 8px; } }
     @media (min-width: 700px) and (min-height: 501px) { pr-face { width: 128px; height: 156px; } .hero { gap: 18px; padding: 14px; } .tag { font-size: 1rem; } .nm { font-size: 1.6rem; } .ln { font-size: 1.15rem; } }`,
 })
 export class HeroCard {

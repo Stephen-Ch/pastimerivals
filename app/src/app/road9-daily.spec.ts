@@ -96,6 +96,22 @@ describe('road to 9, 2A and 2B: on screen', () => {
     const m = await mount(); fail = { status: 409, body: { error: 'daily_changed' } }; await m.start(); expect(m.c.step()).toBe('draft'); expect(m.text()).toContain('1 of 12'); expect(m.text()).toContain("Today's cards changed. Draft again."); expect(openDay(loadRecord(), D)).toBeNull();
     await m.start(); await m.tap(/^Skip to/); fail = { status: 409, body: { error: 'over' } }; await m.c.answerCall(0); await m.settle(); expect(openDay(loadRecord(), D)).toBeNull(); expect(m.c.step()).toBe('draft');
   });
+  it('yesterday\'s game ran out: on to today\'s cards, sent with today\'s date; or to today\'s result, with the reason', async () => {
+    const m = await mount(); await m.start(); m.f.destroy(); day = '2026-12-23';
+    const n = await mount(); expect(n.c.day()).toBe(D); fail = { status: 409, body: { error: 'over' } }; await n.c.answerCall(0); await n.settle(); expect(n.text()).toContain('could not be carried on'); expect(n.text()).toContain('Dec 23'); await n.start(); expect(sent.at(-1)!.body.day).toBe('2026-12-23'); n.f.destroy(); localStorage.clear();
+    day = D; const o = await mount(); await o.start(); o.f.destroy(); day = '2026-12-23'; startGame('z', day); finishGame({ ...MG_VIEW, code: 'z' }, true);
+    const p = await mount(); fail = { status: 409, body: { error: 'over' } }; await p.c.answerCall(0); await p.settle(); expect(p.c.step()).toBe('daily'); expect(p.text()).toContain('You won 4-2'); expect(p.text()).toContain('could not be carried on');
+  });
+  it('midnight between the date and the cards: starts over with the new day', async () => {
+    const f = globalThis.fetch; let first = true; globalThis.fetch = (async (u: string, i?: RequestInit) => { if (String(u).includes('daily=true') && first) { first = false; day = '2026-12-23'; } return f(u, i); }) as typeof fetch;
+    const m = await mount(); await m.settle(); expect(m.text()).toContain('1 of 12'); expect(m.text()).toContain('Dec 23'); await m.start(); expect(sent.at(-1)!.body.day).toBe('2026-12-23');
+  });
+  it('yesterday\'s game finished after midnight says today\'s is ready', async () => {
+    const m = await mount(); await m.start(); await m.answers(); day = '2026-12-23'; await m.tap('Skip to final'); await m.settle(); expect(m.text()).toContain("Daily game, Dec 22. Today's game is ready."); await m.tap("Play today's"); expect(m.c.step()).toBe('draft'); expect(m.c.day()).toBe('2026-12-23');
+  });
+  it('storage blocked: the game plays and its result can still be shared', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('no'); }); const m = await mount(); await m.start(); await m.finish(); await m.tap('Share result'); expect(shared[0]).toContain('Dec 22: I won 4-2.');
+  });
   it('over the limit of saved games: still counted and shown, without an address', async () => {
     limit = true; const m = await mount(); await m.start(); await m.finish(); expect(openDay(loadRecord(), D)).toMatchObject({ state: 'done', code: null, result: 'W' }); m.f.destroy();
     const n = await mount(); expect(n.text()).toContain('You won 4-2'); expect(n.button('See the game')).toBeFalsy();

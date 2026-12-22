@@ -15,7 +15,11 @@ const TROT = 0.27;
 export function runnersOf(ab: CAtBat, p: ParkPlay): Runner[] {
   const before = ab.basesBefore ?? [], after = ab.basesAfter ?? [], scored = ab.scored ?? [], out = ab.runnersOut ?? [];
   const seen = landAt(p), end = p.len - 0.15, caught = ab.outcome === 'oip' && ab.outType !== 'ground' && ab.outType !== 'error';
-  const list: Runner[] = [];
+  const list: Runner[] = [], id = ab.batter.id;
+  // The third out and a walk-off leave no bases in the data: the men then move only as far as the ones behind push them.
+  const wiped = !after.some(Boolean), lands = HITS[ab.outcome] || (ab.outType === 'error' ? 1 : 0), took = lands || (!caught ? 1 : 0);
+  const pushed = new Map<string, number>();
+  if (wiped && took) { let ahead = took; before.forEach((m, i) => { if (m && !scored.includes(m) && !out.includes(m)) { ahead = i + 1 > ahead ? i + 1 : Math.min(4, ahead + 1); pushed.set(m, ahead); } }); }
   const stay = (id: string, from: number) => list.push({ id, from, to: from, t0: 0, t1: 0, gone: Infinity });
   before.forEach((id, i) => {
     if (!id) return;
@@ -27,10 +31,10 @@ export function runnersOf(ab: CAtBat, p: ParkPlay): Runner[] {
       else { const t1 = ab.doublePlay ? Math.max(0.6, seen - 0.6) : end - 0.1; list.push({ id, from, to: ab.outcome === 'single' && i === 1 ? 4 : ab.outcome === 'single' ? 3 : ab.outcome === 'double' ? 4 : from + 1, t0, t1, gone: Math.min(end, t1 + 0.1) }); }
       return;
     }
-    const to = after.indexOf(id) + 1;
-    if (to > from) list.push({ id, from, to, t0, t1: end, gone: Infinity }); else stay(id, from);
+    const to = pushed.get(id) ?? after.indexOf(id) + 1;
+    if (to > from) list.push({ id, from, to, t0, t1: end, gone: to === 4 ? end + 0.05 : Infinity }); else stay(id, from);
   });
-  const id = ab.batter.id, base = after.indexOf(id) + 1 || HITS[ab.outcome] || (ab.outType === 'error' ? 1 : 0);
+  const base = after.indexOf(id) + 1 || lands;
   if (p.kind === 'hr') list.push({ id, from: 0, to: 4, t0: 0.05, t1: 0.05 + 4 / TROT, gone: Infinity });
   else if (base) list.push({ id, from: 0, to: base, t0: 0.05, t1: end, gone: base === 4 ? end + 0.05 : Infinity });
   else list.push({ id, from: 0, to: 1, t0: 0.05, t1: caught ? Math.max(seen, 1.6) : seen + 0.06, gone: caught ? seen : Math.min(p.len, seen + 0.2) });

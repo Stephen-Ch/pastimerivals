@@ -21,7 +21,7 @@ import { CallCard } from './call-card';
 import { DailyDone, RecordSheet } from './daily-card';
 import { Face } from './face';
 import { HeroCard } from './hero-card';
-import { dailyShare, dayOfGame, dayResult, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak } from './record';
+import { DailyEntry, dailyShare, dayOfGame, dayResult, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak } from './record';
 import { Draft } from './draft';
 import { isManagerGame, keepDraft, keepGame, keepTeam16, loadGame, newestOf, sinceText, takenOut } from './manager';
 import { awayHome, boardOrder, headerParts, ownTag, sideColor, TEAM_BLUE } from './team';
@@ -315,6 +315,8 @@ export class ChallengeFlow {
   protected readonly recordLine = computed(() => recordLine(this.record(), this.today()));
   protected readonly resultOf = (code: string) => resultWords(this.record(), code);
   protected readonly dayRow = computed(() => { const d = this.day(); return d ? streak(this.record(), d) : 0; });
+  /** The game on screen is yesterday's: today's is waiting. */
+  protected readonly dayPassed = computed(() => { const d = this.day(), t = this.today(); return !!d && !!t && d < t && !openDay(this.record(), t); });
   protected readonly todayWords = computed(() => {
     const d = this.today(), e = d ? openDay(this.record(), d) : null;
     return e?.state === 'done' ? `Today: ${dayResult(e) ?? 'done'}` : e?.state === 'open' || e?.state === 'saved' ? "Finish today's game" : "Today's game";
@@ -349,7 +351,9 @@ export class ChallengeFlow {
   protected draftDaily() { this.draftN.update(n => n + 1); this.dropOpen(); this.openGame.set(false); this.mode.set('cpu'); this.gameMode.set('inning'); this.step.set('draft'); }
 
   protected async shareDaily() {
-    const day = this.day(), e = day ? openDay(this.record(), day) : null;
+    const day = this.day(), g = this.step() === 'final' ? this.game() : null, kept = day ? openDay(this.record(), day) : null;
+    // The game on screen speaks for itself; the record is for the page that has no game (and can be missing where storage is blocked).
+    const e: Pick<DailyEntry, 'result' | 'runs'> | null = g ? { result: g.winner === 0 ? 'W' : g.winner === 1 ? 'L' : 'T', runs: [g.totals[0], g.totals[1]] } : kept;
     if (day && e?.result && e.runs) await this.shareOut(dailyShare(day, e.result, e.runs, this.dayRow()), `${location.origin}/c/new?vs=daily`);
   }
 
@@ -416,10 +420,11 @@ export class ChallengeFlow {
     } catch (e) {
       if (this.managerToken !== token) return;
       if (e instanceof ChallengeError && e.status === 409) {
-        if (this.day()) { forgetDay(this.day()!); this.refreshRecord(); }
+        const wasDaily = this.day();
+        if (wasDaily) { forgetDay(wasDaily); this.refreshRecord(); }
         keepGame(null); this.managerToken = null; this.managerCall.set(null); this.view.set(null); this.clearPlay();
+        if (wasDaily) await this.startDaily(false); else this.step.set('draft');
         this.error.set('That game could not be carried on. Draft a new team.');
-        this.step.set('draft');
       } else this.error.set(e instanceof ChallengeError && e.status === 429 ? e.message : 'That did not go through. Try again.');
     } finally { this.busy.set(false); }
   }
@@ -457,7 +462,7 @@ export class ChallengeFlow {
   protected readonly youWon = computed(() => { const g = this.game(); return !!g && g.winner !== -1 && g.winner === this.yourSide(); });
   protected readonly savedLevel = savedLevel;
   protected readonly levelHint = computed(() => {
-    if (this.day()) return `Today's game, ${dayWords(this.day()!)}.${this.dayRow() > 1 ? ` ${this.dayRow()} days in a row.` : ''} Next one at midnight Eastern.`;
+    if (this.day()) return `${this.day() === (this.today() ?? this.day()) ? "Today's game" : 'Daily game'}, ${dayWords(this.day()!)}.${this.dayRow() > 1 ? ` ${this.dayRow()} days in a row.` : ''} ${this.dayPassed() ? "Today's game is ready." : 'Next one at midnight Eastern.'}`;
     const l = this.gameLevel(), name = LEVEL_NAMES[l];
     if (l === 4) return this.youWon() ? 'You beat the Legends, the top level.' : 'Level 4 of 4: Legends, the top level.';
     return `Level ${l} of 4: ${name}. ` + (this.youWon() ? 'Next level keeps your team.' : 'Win to face tougher players.');
@@ -535,7 +540,10 @@ export class ChallengeFlow {
     effect(() => {
       const v = this.view();
       if (this.step() !== 'final' || !v) return;
-      untracked(() => { finishGame(v, !this.unsaved()); this.refreshRecord(); });
+      untracked(() => {
+        finishGame(v, !this.unsaved()); this.refreshRecord();
+        if (this.day()) capi.me().then(m => this.today.set(m.day ?? this.today())).catch(() => undefined);   // midnight may have passed
+      });
     });
     queueMicrotask(() => this.start());
   }

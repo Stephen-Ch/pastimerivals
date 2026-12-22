@@ -42,7 +42,7 @@ button.link.small { font-size: .82rem; min-height: 32px; padding: 2px 0; }
 /* Odds */
 .odds { flex: none; }
 .bar-odds { display: flex; gap: 2px; height: 14px; border-radius: 5px; overflow: hidden; background: var(--surface-1); }
-.bar-odds.slim { height: 12px; flex: none; margin: 2px 0 6px; }
+.bar-odds.slim { height: 12px; flex: none; margin: 0 0 4px; }
 .seg { height: 100%; min-width: 0; }
 .top3 { margin: 6px 0 0; font-size: .88rem; }
 .simline { margin: 2px 0 0; text-align: left; }

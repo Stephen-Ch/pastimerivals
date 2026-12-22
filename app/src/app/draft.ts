@@ -39,6 +39,8 @@ export class Draft implements OnInit {
   protected readonly lastTeam = signal<CSlot[] | null>(null);
   protected readonly ready = computed(() => !!this.last() || this.at() >= DRAFT_TAPS);
   protected readonly choices = computed(() => { const d = this.offer(); return d && !this.ready() ? offersAt(d, this.at()) : []; });
+  /** 2A: the daily cards are of another day than this screen (midnight passed): the game screen starts over. */
+  readonly stale = output<void>();
   protected readonly head = computed(() => { const i = this.at(); return i === 0 ? 'Pick your starting pitcher' : i <= 9 ? `Pick your ${ordinal(i)} batter` : i === 10 ? 'Pick your bench' : 'Pick your bullpen'; });
   protected readonly team = computed(() => { const d = this.offer(); return this.last() ?? (d ? draftPicks(d, this.taps()) : []); });
   protected readonly bench = computed(() => this.team().slice(10, 13).map(s => s.choices[0]));
@@ -59,7 +61,7 @@ export class Draft implements OnInit {
 
   protected async fetchOffer() {
     this.failed.set(false); this.offer.set(null); this.taps.set([]);
-    try { const d = await capi.draft(!!this.day()); if (isOffer(d) && !!d.day === !!this.day()) this.offer.set(d); else this.failed.set(true); } catch { this.failed.set(true); }
+    try { const d = await capi.draft(!!this.day()); if (isOffer(d) && (d.day ?? null) === this.day()) this.offer.set(d); else if (isOffer(d) && d.day) this.stale.emit(); else this.failed.set(true); } catch { this.failed.set(true); }
   }
 
   protected tap(i: number) { if (!this.ready()) this.taps.update(t => [...t, i]); }

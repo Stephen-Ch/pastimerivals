@@ -54,6 +54,10 @@ describe('road to 9, 2A: one try a day', () => {
     saveDay(D, 'a'); dropDay(D); startGame('b', D); finishGame(view('b', 1), true); expect(openDay(loadRecord(), D)).toMatchObject({ state: 'done', result: 'W' });
   });
   it('a game the server did not keep is done without an address', () => { startGame('a', D); finishGame(view('a'), false); expect(openDay(loadRecord(), D)).toMatchObject({ state: 'done', code: null }); });
+  it('the same day finished in two tabs: one result, counted once, never as an ordinary win', () => {
+    startGame('a', D); startGame('b', D); finishGame(view('a', 1), true); finishGame(view('b', 0, { cpuLevel: 2 }), true);
+    const r = loadRecord(); expect([r.wins, r.losses, r.best]).toEqual([0, 1, 0]); expect(openDay(r, D)).toMatchObject({ code: 'a', result: 'L' }); expect(resultWords(r, 'b')).toBe('Won 4-2'); expect(dayOfGame(r, 'b')).toBe(D);
+  });
   it('dropped = the day is gone; a game that ran out gives it back', () => {
     startGame('a', D); dropDay(D); expect(openDay(loadRecord(), D)!.state).toBe('lost'); expect(streak(loadRecord(), D)).toBe(0);
     forgetDay('2026-12-21'); startGame('b', '2026-12-23'); forgetDay('2026-12-23'); expect(openDay(loadRecord(), '2026-12-23')).toBeNull();

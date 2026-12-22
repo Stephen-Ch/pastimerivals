@@ -39,6 +39,7 @@
         <h1 #stepTitle tabindex="-1">Today's game</h1>
         @if (openGame()) { <p>You have another game you did not finish. Today's game takes its place.</p> }
         @else { <pr-daily-done [record]="record()" [day]="day()!" (open)="open($event)" /> }
+        @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       <div class="actions">
         @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
@@ -53,7 +54,7 @@
     }
 
     @case ('draft') {
-      @for (k of [draftN()]; track k) { <pr-draft [day]="day()" [manifest]="manifest()" [level]="levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" /> }
+      @for (k of [draftN()]; track k) { <pr-draft [day]="day()" [manifest]="manifest()" [level]="levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" (stale)="startDaily(false)" /> }
     }
 
     @case ('intro') {
@@ -425,7 +426,7 @@
           <div class="actions">
             @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
             <button class="primary big" type="button" (click)="shareDaily()">Share result</button>
-            <button type="button" (click)="startManager()">Manage a game</button>
+            @if (dayPassed()) { <button type="button" (click)="startDaily()">Play today's</button> } @else { <button type="button" (click)="startManager()">Manage a game</button> }
           </div>
         } @else if (youWon() && gameLevel() < 4) {
           <div class="actions three">
