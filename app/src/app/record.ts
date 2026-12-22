@@ -46,7 +46,7 @@ export function finishGame(v: CView, stored: boolean) {
   change(r => {
     const entry = r.games.find(x => x.code === v.code);
     if (!entry || entry.result) return;
-    const result: Result = g.winner === 0 ? 'W' : g.winner === 1 ? 'L' : 'T', runs: Runs = [g.totals[0], g.totals[1]], day = entry.day;
+    const result: Result = g.winner === 0 ? 'W' : g.winner === 1 ? 'L' : 'T', runs: Runs = [g.totals[0], g.totals[1]], day = dayOfGame(r, v.code);
     entry.result = result; entry.runs = runs;
     if (day && r.daily[day]?.state === 'done') return;   // a second go at the day in another tab: the first result stands
     if (result === 'W') r.wins++; else if (result === 'L') r.losses++; else r.ties++;

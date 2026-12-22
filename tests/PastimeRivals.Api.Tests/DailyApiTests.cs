@@ -160,7 +160,7 @@ public class DailyApiTests
         Assert.Equal(Day, (await Ok(await c.GetAsync("/api/me"))).GetProperty("day").GetString());
         var d = await Ok(await c.GetAsync("/api/challenges/draft"));
         Assert.Equal(JsonValueKind.Null, d.GetProperty("day").ValueKind);
-        Assert.Equal(JsonValueKind.Null, (await Ok(await Start(c, Team(d, 0), null))).GetProperty("day").ValueKind);
+        Assert.False((await Ok(await Start(c, Team(d, 0), null))).TryGetProperty("day", out _));
     }
 
     [Fact]
