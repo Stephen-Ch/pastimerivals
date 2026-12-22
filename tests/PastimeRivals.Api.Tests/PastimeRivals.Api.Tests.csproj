@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <None Include="Fixtures\real-club-nouns.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\steals-second-count.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

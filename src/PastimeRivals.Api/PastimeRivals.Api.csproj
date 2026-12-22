@@ -8,6 +8,11 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Deeper calls: real steal records, made by tools/steals.py -->
+    <EmbeddedResource Include="Stats\steals.csv" LogicalName="steals.csv" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
