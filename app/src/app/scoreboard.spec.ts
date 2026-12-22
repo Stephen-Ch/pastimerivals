@@ -8,10 +8,12 @@ const lum = (hex: string) => {
 const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 describe('plan 59 r2a scoreboard', () => {
-  it('Duel: the count reads B-S and is labelled', () => {
+  it('Duel: the count is balls and strikes to light, labelled in words', () => {
     const m = boardModel({ names: ['Pedro Martinez', 'Babe Ruth'], count: { balls: 2, strikes: 1 }, scores: null, outs: null, bases: null });
-    expect(m.count).toBe('2-1');
-    expect(m.countLabel).toBe('Balls and strikes');
+    expect(m.count).toEqual({ balls: 2, strikes: 1 });
+    expect(m.countLabel).toBe('2 balls, 1 strike');
+    const over = boardModel({ names: ['A', 'B'], count: { balls: 4, strikes: 3 }, scores: null, outs: null, bases: null });
+    expect(over.count).toEqual({ balls: 3, strikes: 2 });
     expect(m.scores).toBeNull();
     expect(m.state).toBeNull();
   });

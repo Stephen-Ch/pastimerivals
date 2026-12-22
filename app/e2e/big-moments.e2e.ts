@@ -50,7 +50,7 @@ test('plan 73 A6: Watch again replays with no /api/pitch, no /api/events, feedba
   const n0 = h.requests.length;
   await page.getByRole('button', { name: 'Watch again' }).click();
   await expect(page.locator('pr-pitch-scene .stage[data-held]')).toHaveCount(0);
-  await expect(page.locator('pr-scoreboard .cnt')).toHaveText(/0\s*-\s*0/);
+  await expect(page.locator('pr-scoreboard .cnt')).toHaveAttribute('aria-label', '0 balls, 0 strikes');
   await page.locator('pr-pitch-scene .stage[data-held]').waitFor({ timeout: 20_000 });
   const after = h.requests.slice(n0).filter(r => /\/api\/(pitch|events)/.test(r));
   expect(after).toEqual([]);

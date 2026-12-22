@@ -192,7 +192,7 @@ test('r2a Duel: the scoreboard sits in the at-bat header and shows the count', a
   await startAtBat(page, 'duel');
   const board = page.locator('header.bar pr-scoreboard');
   await expect(board).toHaveCount(1);
-  await expect(board.locator('[aria-label="Balls and strikes"]')).toHaveText(/^\d-\d$/);
+  await expect(board.locator('.cnt')).toHaveAttribute('aria-label', /^\d balls?, \d strikes?$/);
 });
 
 test('r2a Last Licks: the score shows once (one scoreboard, none in the header)', async ({ context, page }) => {
