@@ -166,7 +166,7 @@ describe('The Duel after a lost signal', () => {
     const settle = async () => { for (let i = 0; i < 4; i++) { await tick(1); f.detectChanges(); } };
     await settle();
     const pick = (id: string) => app.pickPlayer('bat', { id, name: id, year: 1950, line: '' });
-    const off = () => [buttons(el, /^Pitch$/)[0].disabled, buttons(el, /^Simulate/)[0].disabled];
+    const off = () => [buttons(el, /^Pitch$/)[0].disabled, (el.querySelector('.sim-btn') as HTMLButtonElement).disabled];
     return { app, el, settle, pick, off };
   }
 

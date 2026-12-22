@@ -270,7 +270,7 @@ export class App {
     return l ? `${rate3(l.avg)} average, ${l.hr} HR, ${l.k} K in 1,000 tries` : '';
   });
 
-  protected retry() { this.load(); }
+  protected retry() { void this.loadThenShared(); }
 
   private canHistory() { return typeof history !== 'undefined' && typeof history.pushState === 'function'; }
 
@@ -467,7 +467,8 @@ export class App {
       this.pitcher.set({ id: shared.pick.p, name: shared.pick.p, year: shared.pick.py, line: '' });
       api.event('share_open', this.session);
       setArtArrival('share');
-      this.load().then(() => { if (this.loadSeq === 1) void this.throwPitch(shared.seed); });   // plan 76 A: the shared pitch plays at once (no pop-up first), unless another player was picked meanwhile
+      this.sharedSeed = shared.seed;
+      void this.loadThenShared();   // plan 76 A: the shared pitch plays at once (no pop-up first), unless another player was picked meanwhile
     } else {
       const first = isFirstVisit(false, this.storage());
       const opened = typeof location !== 'undefined' && this.challenge() === undefined ? parseOpen(location.search) : null;
@@ -515,6 +516,16 @@ export class App {
     await this.load();
   }
 
+  /** Panel fix 3: the matchup whose odds and cards are on screen. Pitch and Simulate work only when it is the current pick. */
+  private readonly loadedFor = signal('');
+  protected readonly ready = computed(() => !!this.pick() && this.loadedFor() === this.matchKey());
+  /** Panel fix 5: a shared link's pitch, kept until it plays or another player is picked. */
+  private sharedSeed: string | null = null;
+  private async loadThenShared() {
+    await this.load();
+    if (this.sharedSeed && this.ready() && this.challenge() === undefined) void this.throwPitch();   // never behind Last Licks
+  }
+
   private loadSeq = 0;
   protected async load() {
     const seq = ++this.loadSeq, want: { role: Role; old: FlipCard | null } | null = this.flipWant;   // plan 73 D: this load owns the flip asked for before it
@@ -534,8 +545,16 @@ export class App {
       const [br, pr] = await Promise.all([api.card(p.b, p.by, 'bat'), api.card(p.p, p.py, 'pit')]);
       if (seq !== this.loadSeq) return;
       this.batterReport.set(br); this.pitcherReport.set(pr);
+      this.loadedFor.set(this.matchKey());
       if (want) { const now = want.role === 'pit' ? this.pair()?.pit : this.pair()?.bat; this.flip.start(want.role, want.old, now?.card); }
-    } catch (e) { if (seq === this.loadSeq) this.error.set((e as Error).message); }
+    } catch (e) {
+      if (seq !== this.loadSeq) return;
+      this.error.set((e as Error).message);
+      // Panel fix 3: nothing of the previous pick stays beside the new names.
+      this.matchup.update(m => m && m.batter.id === p.b && m.batter.year === p.by && m.pitcher.id === p.p && m.pitcher.year === p.py ? m : null);
+      this.batterReport.update(r => r && r.id === p.b && r.year === p.by ? r : null);
+      this.pitcherReport.update(r => r && r.id === p.p && r.year === p.py ? r : null);
+    }
     finally { if (seq === this.loadSeq) this.busy.set(false); }
   }
 
@@ -599,6 +618,7 @@ export class App {
   /** Plan 73 D / plan 76 B: put a chosen player-season on a card (flip asked for, picker closed so history pops, one load). */
   private pickPlayer(role: Role, chosen: Chosen) {
     const old = (role === 'pit' ? this.pair()?.pit : this.pair()?.bat) ?? null;   // plan 73 D: the picture on the card now
+    this.sharedSeed = null;
     this.flip.cancel();
     this.flipWant = { role, old: old && !this.tileFailed() ? { card: old.card, mirror: old.mirror } : null };
     (role === 'pit' ? this.pitcher : this.batter).set(chosen);
@@ -647,10 +667,10 @@ export class App {
     if (markArtNoteShown()) api.event('art_note_shown', this.session, artArrival());
   }
 
-  protected async throwPitch(seed?: string) {
-    if (this.busy()) return;   // plan 50C: a double tap never stops the intro or throws twice
+  protected async throwPitch() {
+    if (this.busy() || !this.ready()) return;   // plan 50C: a double tap never stops the intro or throws twice
     if (voiceOn()) { voice.ensure(); voice.stop(); }   // plan 50: unlock first, before any await; the Pitch tap stops the queue
-    const p = this.pick();
+    const p = this.pick(), seed = this.sharedSeed ?? undefined;
     if (!p) return;
     const throwId = ++this.throwToken;
     // Plan 50C: a new matchup's intro is spoken first (built now, before any await, so it matches the text), then the pitch.
@@ -684,6 +704,7 @@ export class App {
       if (!seed) this.deco.set(DECORATION_VERSION);
       this.sceneN.update(n => n + 1);   // a fresh scene for every pitch, even one with the same seed
       this.pending.set(r);   // the scene plays, then sceneDone() reveals the result (the scene stays on screen, held)
+      this.sharedSeed = null;
       if (seed) { try { this.storage()?.setItem(SEEN_KEY, '1'); } catch { /* fine */ } }   // plan 76 A: a shared link's pitch has played
       if (intro) this.introduced.add(key);
       this.voicePitch(r);
@@ -837,7 +858,7 @@ export class App {
 
   protected async runSims() {
     const p = this.pick();
-    if (!p) return;
+    if (!p || !this.ready()) return;
     try {
       this.busy.set(true); this.sims.set(await api.sims(p)); api.event('sim1000', this.session);
       // Plan 25: results open in their own sheet so they are seen.

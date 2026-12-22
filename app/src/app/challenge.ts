@@ -147,6 +147,10 @@ export class ChallengeFlow {
     if (this.inning() && this.isHome()) return !this.eraLoading() && this.eraKey() === rowsKey(this.slots(), n);
     return true;
   });
+  /** Panel fix 4: the last rules answer is not for this team (the check failed), so the team list offers Retry. */
+  protected readonly eraFailed = computed(() => this.inning() && this.isHome() && !!this.slots()[0] && !this.eraLoading()
+    && this.eraKey() !== rowsKey(this.slots(), this.batters()));
+  protected retryEra() { this.error.set(null); void this.refreshEra(); }
   /** Plan 79 C: true once a player was picked by hand; Quick pick (which redraws the whole team) is then hidden. */
   protected readonly handPicked = signal(false);
   /** Plan 79 C (diff review 1): the shelf season being added while its backups load. */
@@ -167,6 +171,8 @@ export class ChallengeFlow {
   });
 
   protected readonly nickname = signal<string | null>(null);
+  /** Panel fix 2: the server knows this browser (it has a guest cookie). */
+  private hasGuest = false;
   protected readonly nickChoices = signal<string[]>([]);
   // ---- Plan 79 A: team names (79-A1: typed names behind the server switch) ----
   /** Suggestions from /api/me (new games, computer games, rematches) and the 79-A1 switch. */
@@ -361,7 +367,7 @@ export class ChallengeFlow {
   }
 
   private async start() {
-    capi.me().then(m => { this.nickname.set(m.nickname); this.nickChoices.set(m.choices); this.meTeams.set(m.teams ?? []); this.typedOn.set(!!m.typedNames); }).catch(() => undefined);
+    capi.me().then(m => { this.hasGuest ||= !!m.nickname; this.nickname.set(m.nickname); this.nickChoices.set(m.choices); this.meTeams.set(m.teams ?? []); this.typedOn.set(!!m.typedNames); }).catch(() => undefined);
     const c = this.code(), vs = this.startMode();
     if (c) await this.open(c);
     else if (vs) this.startFresh(vs, false);
@@ -556,7 +562,7 @@ export class ChallengeFlow {
       if (token !== this.eraToken) return;
       if (!e.dh) {
         // Pitchers bat: at most 8 batters. Close a gap left by an empty row, then sit the oldest out if all 9 are filled.
-        const filled = rows.slice(1).filter((x): x is CSlot => !!x);
+        const filled = rows.slice(1).filter((x): x is CSlot => !!x), asked = rows;
         if (filled.length >= 9) {
           const r = sitOut(rows);
           rows = r.rows;
@@ -566,9 +572,15 @@ export class ChallengeFlow {
           }
         } else if (rows[9] && filled.length < 9) {
           const gap = rows.findIndex((x, i) => i > 0 && i < 9 && !x);
-          if (gap > 0) rows = rows.map((x, i) => (i === gap ? { ...rows[9]!, slot: gap } : i === 9 ? null : x));
+          if (gap > 0) {
+            this.flipNote.set(`Pitchers bat in your newest player's era, so ${rows[9].choices[0].name} moved up to fill the empty spot.`);
+            rows = rows.map((x, i) => (i === gap ? { ...rows[9]!, slot: gap } : i === 9 ? null : x));
+          }
         }
+        this.era.set(e);   // panel fix 1: 8 batters from now on, so the emptied 9th row is not offered during the second check
         this.slots.set(rows);
+        // Panel fix 1: the rows moved, or the row being picked is gone: show the team list, where the note is, not another player's row.
+        if (this.step() === 'pick' && (rows !== asked || this.slotIndex() > e.batters)) this.step.set('review');
         e = await ask(rows);
         if (token !== this.eraToken) return;
       } else if (this.sittingOut() && !rows[9]) {
@@ -579,6 +591,7 @@ export class ChallengeFlow {
         e = await ask(rows);
         if (token !== this.eraToken) return;
       }
+      if (e.dh && !this.sittingOut()) this.flipNote.set(null);
       this.era.set(e);
       this.eraKey.set(rowsKey(rows, e.batters));
     } catch (err) {
@@ -660,6 +673,7 @@ export class ChallengeFlow {
         await this.playComputer(body);
       } else if (this.mode() === 'accept') {
         const code = this.current()!;
+        await this.ensureGuest(body);
         const r = await capi.lock(code, body);
         saveKey(code, r.key);
         this.privateLink.set(links(location.origin, code, r.key).private);
@@ -705,6 +719,18 @@ export class ChallengeFlow {
         this.step.set('closed');
       } else this.error.set((e as Error).message);
     } finally { this.busy.set(false); }
+  }
+
+  /** Panel fix 2: a new friend gets their guest cookie before Lock. If the Lock reply is then lost, the next tap returns their game. */
+  private async ensureGuest(body: ReturnType<typeof toBody>) {
+    if (this.hasGuest) return;
+    if (!body.nickname) {   // the names never loaded: ask again
+      const m = await capi.me();
+      body.nickname = m.nickname ?? m.choices[0];
+      if (m.nickname) { this.hasGuest = true; return; }
+    }
+    await capi.setName(body.nickname);
+    this.hasGuest = true;
   }
 
   /** Plan 25: the server picks the computer's team and plays the game at once; then the same tap-per-at-bat screens. */
