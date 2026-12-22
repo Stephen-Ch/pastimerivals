@@ -168,6 +168,17 @@ describe('deeper calls: the game on screen', () => {
     const m = await start(); await to(m, 2); await m.tap(/Send him/); m.f.destroy();
     const n = await mount(); expect(n.board()).toEqual({ bases: [null, 'arenn001', null], outs: 2 }); expect(n.text()).toContain('Arenado steals second.'); expect(n.button('Pitch')).toBeTruthy();
   });
+  it('a game that ended on a steal and was not saved: a reload opens its final screen', async () => {
+    localStorage.setItem('pr_manager_game', JSON.stringify({ token: null, call: null, view: SG_VIEW, revealed: 40 })); const m = await mount(); expect(m.c.step()).toBe('final'); expect(m.text()).toContain('You lose 0-3');
+  });
+  it('the voice does not call an earlier at-bat the last word of a game that ended on a steal', async () => {
+    localStorage.setItem(`pr-watched-${SG_VIEW.code}`, '99'); const m = await mount({ code: SG_VIEW.code }); expect(m.c.step()).toBe('final'); expect(m.c.pbpFinalLines()).toEqual([]); expect(m.c.pbpFinal()).toEqual(['Evans is out stealing second. Game over.']);
+  });
+  it('the keyboard focus stays on the button through a steal; the rules page says how steals work', async () => {
+    localStorage.setItem(`pr-watched-${SG_VIEW.code}`, '6'); const m = await mount({ code: SG_VIEW.code }); document.body.appendChild(m.el); await m.play();
+    const b = m.button('See the steal'); b.focus(); await m.tap('See the steal'); expect(document.activeElement).toBe(b); expect(b.textContent!.trim()).toBe('Pitch');
+    m.c.openInfo('how'); await m.settle(); expect(m.text()).toContain('Steals of second happen only in Manage a game'); expect(m.text()).not.toContain('makes no changes'); m.el.remove();
+  });
   it('Same team again after a game from before the fast man: a new draft', async () => {
     view = { ...MG_VIEW, code: SG_VIEW.code, game: { ...MG_VIEW.game!, winner: 1, moves: undefined } }; const m = await mount({ code: SG_VIEW.code }); await m.tap('Skip to final'); await m.tap('Same team again'); expect(m.c.step()).toBe('draft');
   });

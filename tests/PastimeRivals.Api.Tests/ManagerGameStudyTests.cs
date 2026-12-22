@@ -13,8 +13,8 @@ namespace PastimeRivals.Api.Tests;
 /// </summary>
 public class ManagerGameStudyTests(ITestOutputHelper output)
 {
-    /// <summary>Good: the best chance to win, from what the card asks. OnBase: taps the best on-base number, never steals. Runner70: the same, and sends the fast man and every man of 70% or more.</summary>
-    private enum Way { Never, Good, OnBase, Runner70, MostRuns, Random }
+    /// <summary>Good: the best chance to win, from what the card asks. OnBase: taps the best on-base number, never steals. Runner70: the same, and sends the fast man and every man of 70% or more. Always: the best change, every time.</summary>
+    private enum Way { Never, Good, OnBase, Runner70, MostRuns, Random, Always }
     /// <summary>Win rates of the game before steals and a computer that manages (10,000 games a level).</summary>
     private static readonly (double Good, double OnBase)[] Before = { (66.5, 66.1), (58.7, 59.2), (52.1, 51.9), (44.2, 44.1) };
 
@@ -55,6 +55,7 @@ public class ManagerGameStudyTests(ITestOutputHelper output)
                         Way.Runner70 => c.Kind != SkipperKind.Steal ? ByNumber(setup, c) : c.Options.Contains(SkipperGame.SendFastMan) ? SkipperGame.SendFastMan : SkipperGame.Chance(setup, c, SkipperGame.SendHim) >= .7 ? SkipperGame.SendHim : 0,
                         Way.MostRuns => Allowed(c).MaxBy(a => (c.BattingSide == 0 ? 1 : -1) * Runs(setup, c, a)),
                         Way.Random => Allowed(c) is var l ? l[dice.Next(l.Count)] : 0,
+                        Way.Always => SkipperGame.Weigh(setup, c).Where(x => x.Answer != 0).MaxBy(x => (c.Side == 0 ? 1 : -1) * x.HomeWins).Answer,
                         _ => Allowed(c)[0],
                     });
                     wins[(int)way, i] = s.Winner == 0 ? 1 : 0;
@@ -78,6 +79,8 @@ public class ManagerGameStudyTests(ITestOutputHelper output)
             Check("ignoring the new calls costs nothing", Gap(Way.Good, Way.OnBase) is var n && n.Mean - n.Err > 0);
             Check("good against never", Gap(Way.Good, Way.Never) is var v && v.Mean - v.Err > 1);
             Check("good against random", Gap(Way.Good, Way.Random) is var r && r.Mean - r.Err > 0);
+            Check("good against always", Gap(Way.Good, Way.Always) is var w && w.Mean - w.Err > 0);
+            Check("too few jams", 1.0 * asked.Count(a => a.Kind == "jam") / games >= .4);
             Check("harder or easier than before", Math.Abs(Rate(Way.Good) - Before[level - 1].Good) <= 5 && Math.Abs(Rate(Way.OnBase) - Before[level - 1].OnBase) <= (level == 1 ? 6 : 5));   // level 1: Stephen accepted 6 on 2026-12-22
             Check("number of questions", counts[games / 2] is >= 5 and <= 9 && counts[0] > 0 && counts[^1] <= 20);
             foreach (var k in asked.GroupBy(a => a.Kind).OrderBy(k => k.Key))

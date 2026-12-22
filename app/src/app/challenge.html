@@ -374,9 +374,9 @@
         @if (managerCall() && !nextAtBat() && !scene() && !stealDue()) {
           <button class="primary big wide" type="button" (click)="openCard()">Make the call</button>
         } @else {
-          @if (stealDue()) { <button class="primary big" type="button" (click)="showSteal()">See the steal</button> }
-          @else if (overOnSteal()) { <button class="primary big wide" type="button" (click)="toFinal()">See the final</button> }
-          @else { <button class="primary big" type="button" (click)="pitch()" [disabled]="!!scene() || !nextAtBat() || loadingArt()">{{ loadingArt() ? 'Loading art' : 'Pitch' }}</button> }
+          <!-- One button for all three, so the keyboard focus stays on it. -->
+          <button class="primary big" type="button" [class.wide]="overOnSteal()" (click)="stealDue() ? showSteal() : overOnSteal() ? toFinal() : pitch()"
+                  [disabled]="!stealDue() && !overOnSteal() && (!!scene() || !nextAtBat() || loadingArt())">{{ stealDue() ? 'See the steal' : overOnSteal() ? 'See the final' : loadingArt() ? 'Loading art' : 'Pitch' }}</button>
           @if (!overOnSteal()) { <button type="button" class="link small skip-link" (click)="skipToFinal()">{{ managerCall() ? 'Skip to my next call' : 'Skip to final' }}</button> }
         }
       </div>

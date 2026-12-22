@@ -44,8 +44,8 @@ export const RETROSHEET_NOTICE = 'The information used here was obtained free of
               <li>The newest player on the home team sets the rules: designated hitter or pitchers bat, and the runner on second in extra innings.</li>
               <li>When pitchers bat, they use their real batting line that season (or the average pitcher of their decade).</li>
               <li>Left-handed batters stand on the other side of the plate, so the view flips. Switch hitters usually bat from the side opposite the pitcher's arm.</li>
-              <li>Not in this version: steals and bunts.</li>
-              <li>Manage a game: 3 innings, both teams use a designated hitter, and you choose the relievers and pinch hitters. The computer makes no changes. The percentages on a call are the real odds the play is drawn from.</li>
+              <li>Steals of second happen only in Manage a game, when you call for one. Bunts are not in this version.</li>
+              <li>Manage a game: 3 innings, both teams use a designated hitter, and you choose the relievers and pinch hitters. A reliever pitches one inning, unless he is your last. The computer changes pitchers and pinch hits too, but never steals. The percentages on a call are the real odds the play is drawn from. A steal's chance comes from the runner's own record that season.</li>
               <li>The Duel's game situations ("If it's the bottom of the 9th...") are just for fun and do not change the odds.</li>
               <li>Announcer voices are computer-generated, not real broadcasters. Not every player's name is recorded yet. Turn off silent mode if you hear nothing.</li>
             </ul>

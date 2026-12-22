@@ -14,7 +14,7 @@ import { lastName } from './scoreboard';
   selector: 'pr-draft',
   imports: [Face],
   templateUrl: './draft.html',
-  styleUrls: ['./app.css', './draft.css', './draft-wide.css'],
+  styleUrls: ['./app.css', './draft.css', './draft-wide.css', './draft-jobs.css'],
 })
 export class Draft implements OnInit {
   readonly manifest = input<ArtManifest | null>(null);

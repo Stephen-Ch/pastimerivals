@@ -420,7 +420,7 @@ export class ChallengeFlow {
       this.clearPlay(); this.day.set(kept.day ?? null);
       this.managerToken = kept.token; this.managerCall.set(kept.call); this.view.set(kept.view); this.unsaved.set(!kept.token);
       this.revealed.set(Math.min(kept.revealed, kept.view.game!.atBats.length)); this.resumed.set(true);
-      this.step.set('play');
+      this.step.set(!kept.token && this.revealed() >= kept.view.game!.atBats.length ? 'final' : 'play');   // over, but not saved: only its last screen is left
       return;
     }
     this.view.set(null); this.managerCall.set(null); this.managerToken = null; this.step.set('draft');
@@ -1321,9 +1321,10 @@ export class ChallengeFlow {
   /** The last play's recap on the final screen (walk-off, "And that's the ball game."). */
   private readonly pbpFinalLines = computed(() => {
     const g = this.game();
-    return g && this.step() === 'final' && this.done() && this.revealed() >= g.atBats.length ? this.recapLinesFor(g.atBats[g.atBats.length - 1] ?? null) : [];
+    // A game that ended on a steal: the last at-bat's words are not its last words, and there is no clip for a steal.
+    return g && this.step() === 'final' && this.done() && this.revealed() >= g.atBats.length && !endedOnSteal(g) ? this.recapLinesFor(g.atBats[g.atBats.length - 1] ?? null) : [];
   });
-  protected readonly pbpFinal = computed(() => { const g = this.game(), m = g && this.done() && this.pbpFinalLines().length ? endedOnSteal(g) : null; return m ? [stealLine(g!, m, true)] : this.pbpFinalLines().map(lineText); });
+  protected readonly pbpFinal = computed(() => { const g = this.game(), m = g && this.step() === 'final' && this.done() ? endedOnSteal(g) : null; return m ? [stealLine(g!, m, true)] : this.pbpFinalLines().map(lineText); });
 
   protected sceneDone() {
     const s = this.scene();

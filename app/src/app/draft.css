@@ -23,9 +23,6 @@
 .group { text-align: left; gap: 2px; padding: 8px 10px; }
 .mate { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 2px 0; }
 .mate .yr { grid-column: 1; grid-row: 2; }
-.job { color: var(--accent-text); font-weight: 600; font-size: .72rem; white-space: nowrap; }
-.jobs .mate { grid-template-columns: auto minmax(0, 1fr) auto; } .jobs .mate .nm { grid-column: 1 / 3; } .jobs .mate .yr { grid-column: 2; } .jobs .job { grid-column: 1; grid-row: 2; }
-.jobs .mate .st { grid-column: 3; }
 .mate .st { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; flex-wrap: nowrap; }
 .roster { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; font-size: .95rem; }
 .roster .at { display: inline-block; width: 4em; font-size: .85rem; }
@@ -38,8 +35,6 @@
   .groups { gap: 6px; } .group { padding: 5px 8px; }
   .mate { grid-template-columns: auto minmax(0, 1fr) auto; } .mate .yr { grid-column: 2; grid-row: 1; } .mate .hand { display: none; } .mate .st { grid-column: 3; grid-row: 1; gap: 0 5px; }
   .mate .nm { font-size: .86rem; }
-  .jobs .mate { position: relative; display: flex; flex-wrap: wrap; column-gap: 6px; padding: 1px 100px 1px 0; line-height: 1.15; } .jobs .mate .st { font-size: .66rem; gap: 0 4px; } .jobs .mate .st b { font-size: .88rem; } .jobs .mate .st { position: absolute; right: 0; top: 0; bottom: 0; align-items: center; }
-  .head:has(+ .jobs) .note { display: none; }
   .roster { gap: 0; font-size: .84rem; } .mates { font-size: .82rem; } .rules, .mates + .note { font-size: .76rem; margin: 0; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -51,11 +46,10 @@
   .offers .nm { min-height: 0; margin-top: 3px; font-size: .84rem; }
   .offers .st { flex-direction: row; }
   .pic { min-height: 36px; }
-  .groups { gap: 3px; } .jobs .group.group { padding: 1px 8px; }
+  .groups { gap: 3px; }
   .group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 2px 8px; }
   .mate { display: block; min-width: 0; padding: 0; } .mate .yr { display: none; }
   .mate .nm { display: block; font-size: .8rem; line-height: 1.3; overflow-wrap: anywhere; }
-  .jobs .job { display: block; font-size: .7rem; line-height: 1.05; } .jobs .mate .nm { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.15; } .jobs .mate .st { margin: 0; }
   .mate .st { justify-content: flex-start; gap: 0 4px; font-size: .6rem; } .mate .st b { font-size: .78rem; margin-right: -2px; }
   .rules { font-size: .74rem; margin: 0; }
   .roster { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 0 10px; font-size: .8rem; }
