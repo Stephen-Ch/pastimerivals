@@ -75,6 +75,7 @@
         <button type="button" class="help-btn" aria-label="What does Simulate do?" (click)="openInfo('sim')">?</button>
         @if (firstView()) { <p class="hint">The Duel: pick any pitcher and batter from history. Tap Pitch to play this at-bat.</p> }
         <div class="modes">
+          <button type="button" (click)="openChallenge('daily')">Today's game</button>
           <button type="button" (click)="openChallenge('manager')">Manage a game</button>
           <button type="button" (click)="openChallenge('friend')">Challenge a friend</button>
         </div>

@@ -13,8 +13,10 @@ import { isWaiting, pageCountBy, pageForAnchor, rowsFit, stageWords, waitingText
 export class GamesList {
   readonly list = input.required<CMine[]>();
   readonly waiting = input(0);
+  /** Road to 9, 2B: "Won 4-2" for a computer game finished on this device. */
+  readonly result = input<(code: string) => string | null>(() => null);
   readonly open = output<string>();
-  protected readonly stageWords = stageWords;
+  protected words(m: CMine): string { return (m.vsCpu ? this.result()(m.code) : null) ?? stageWords(m); }
   protected readonly isWaiting = isWaiting;
   protected readonly waitingText = waitingText;
   /** 1 until the first measure, so 4 rows never flash and overflow on load. */

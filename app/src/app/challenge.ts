@@ -1,4 +1,5 @@
 import { Feedback, feedbackDue } from './feedback';
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, effect, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { api, FeaturedItem, PlayerHit, SEASON_KIND_TEXT, SeasonItem, seasonKind, startSeason } from './api';
 import { ArtManifest, CfArt, cfArt, eraOf, fielderArt, ParkLook, parkLookOf, preloadImages, SideArt, sideArt, WindupArt, windupArt } from './art';
@@ -17,8 +18,12 @@ import { ART_NOTE_SHORT, ArtNoteSeen, artArrival, artNoteDue, markArtNoteShown }
 import { HowSim, InfoKind } from './how-sim';
 import { pushEntry } from './nav';
 import { CallCard } from './call-card';
+import { DailyDone, RecordSheet } from './daily-card';
+import { Face } from './face';
+import { HeroCard } from './hero-card';
+import { dailyShare, dayOfGame, dayResult, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak } from './record';
 import { Draft } from './draft';
-import { isManagerGame, keepDraft, keepGame, loadGame, newestOf, takenOut } from './manager';
+import { isManagerGame, keepDraft, keepGame, keepTeam16, loadGame, newestOf, sinceText, takenOut } from './manager';
 import { awayHome, boardOrder, headerParts, ownTag, sideColor, TEAM_BLUE } from './team';
 import {
   CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, ManagerCall, ManagerReply, saveKey, setWatched, takeKeyFromHash, toBody, watched,
@@ -29,7 +34,9 @@ import { DecidingPlay } from './deciding-play';
 import { checkKept, dropTeam, keepTeam, loadTeam, teamKey } from './team-keep';
 import { canReport, cleanTyped, shortLabel, sideLabel, typedLocalOk } from './team-names';
 
-type Step = 'loading' | 'home' | 'draft' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
+/** Road to 9: how a new game opens (?vs= on /c/new). */
+export type StartMode = 'daily' | 'manager' | 'cpu' | 'friend';
+type Step = 'loading' | 'home' | 'record' | 'daily' | 'draft' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
 type Mode = 'create' | 'accept' | 'rematch' | 'cpu';
 
 export const SLOT_NAMES = ['Your pitcher', 'Batter 1', 'Batter 2', 'Batter 3'];
@@ -63,16 +70,16 @@ export function parkLookForView(v: CView | null): ParkLook | null {
 
 @Component({
   selector: 'pr-challenge',
-  imports: [CallCard, Draft, GamesList, DecidingPlay, PitchScene, Scoreboard, Feedback, HowSim, VoiceButton, ArtNoteSeen],
+  imports: [CallCard, DailyDone, Face, HeroCard, NgTemplateOutlet, RecordSheet, Draft, GamesList, DecidingPlay, PitchScene, Scoreboard, Feedback, HowSim, VoiceButton, ArtNoteSeen],
   templateUrl: './challenge.html',
-  styleUrls: ['./app.css', './challenge.css', './team-builder.css', './team-name.css', './manager.css'],
+  styleUrls: ['./app.css', './challenge.css', './team-builder.css', './team-name.css', './manager.css', './wide.css'],
 })
 export class ChallengeFlow {
   /** Challenge code from the URL, or null to start a new challenge. */
   readonly code = input<string | null>(null);
   readonly manifest = input<ArtManifest | null>(null);
   /** Plan 27: /c/new?vs=cpu or ?vs=friend opens straight at the pitcher pick. Road to 9: ?vs=manager opens the draft (or the game left open). */
-  readonly startMode = input<'manager' | 'cpu' | 'friend' | null>(null);
+  readonly startMode = input<StartMode | null>(null);
   readonly exit = output<void>();
 
   protected readonly slotNames = SLOT_NAMES;
@@ -298,6 +305,54 @@ export class ChallengeFlow {
   protected readonly unsaved = signal(false);
   /** An unfinished game is kept on this device and a button would replace it: say so first; a second tap goes ahead. */
   protected readonly openGame = signal(false);
+  // ---- Road to 9, 2A and 2B: the daily game and the record on this device ----
+  /** Today's date (Eastern), from the server; null until it answers. */
+  protected readonly today = signal<string | null>(null);
+  /** The date of the daily draft or game on screen; null = an ordinary one. */
+  protected readonly day = signal<string | null>(null);
+  protected readonly dayWords = dayWords;
+  protected readonly record = signal(loadRecord());
+  protected readonly recordLine = computed(() => recordLine(this.record(), this.today()));
+  protected readonly resultOf = (code: string) => resultWords(this.record(), code);
+  protected readonly dayRow = computed(() => { const d = this.day(); return d ? streak(this.record(), d) : 0; });
+  protected readonly todayWords = computed(() => {
+    const d = this.today(), e = d ? openDay(this.record(), d) : null;
+    return e?.state === 'done' ? `Today: ${dayResult(e) ?? 'done'}` : e?.state === 'open' || e?.state === 'saved' ? "Finish today's game" : "Today's game";
+  });
+  /** A game left open on this device is today's (or yesterday's) one try: dropping it gives the day up. */
+  protected readonly openDaily = computed(() => { this.openGame(); this.day(); this.step(); return !!loadGame()?.day; });
+  private refreshRecord() { this.record.set(loadRecord()); }
+  /** The kept game makes room for another one. */
+  private dropOpen() { const day = loadGame()?.day; if (day) dropDay(day); keepGame(null); this.refreshRecord(); }
+
+  /** Today's game: carry on with it, show its result, or draft for it. One try a day on this device. */
+  protected async startDaily(push = true) {
+    if (push) pushEntry('challenge', '/c/new?vs=daily');
+    this.current.set(null); this.view.set(null); this.managerCall.set(null); this.managerToken = null; this.error.set(null); this.note.set(null); this.openGame.set(false);
+    this.step.set('loading');
+    let today = this.today();
+    try { today = (await capi.me()).day ?? today; } catch { /* the answer from a moment ago will do */ }
+    if (this.gone) return;
+    if (!today) { this.closedText.set("Could not load today's game. Try again in a moment."); this.step.set('closed'); return; }
+    this.today.set(today); this.refreshRecord();
+    const kept = loadGame(), e = openDay(this.record(), today);
+    if (kept?.day) { this.startManager(false); return; }   // today's, or yesterday's still to finish
+    if (e?.state === 'saved') { await this.open(e.code!); return; }
+    this.day.set(today);
+    if (e?.state === 'open') { dropDay(today); this.refreshRecord(); }   // its copy on this device is gone
+    if (e) { this.step.set('daily'); return; }
+    if (kept) { this.openGame.set(true); this.step.set('daily'); return; }
+    this.draftDaily();
+  }
+  /** A new number = a fresh draft screen. */
+  protected readonly draftN = signal(0);
+  protected draftDaily() { this.draftN.update(n => n + 1); this.dropOpen(); this.openGame.set(false); this.mode.set('cpu'); this.gameMode.set('inning'); this.step.set('draft'); }
+
+  protected async shareDaily() {
+    const day = this.day(), e = day ? openDay(this.record(), day) : null;
+    if (day && e?.result && e.runs) await this.shareOut(dailyShare(day, e.result, e.runs, this.dayRow()), `${location.origin}/c/new?vs=daily`);
+  }
+
   private askedAboutOpen() { if (this.openGame() || !loadGame()?.token) { this.openGame.set(false); return true; } this.openGame.set(true); return false; }
   /** The player left this screen: a reply that still arrives is kept, and the address is left alone. */
   private gone = false;
@@ -305,11 +360,11 @@ export class ChallengeFlow {
   /** The draft, or the game left open on this device. */
   protected startManager(push = true) {
     if (push) pushEntry('challenge', '/c/new?vs=manager');
-    this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false); this.openGame.set(false);
+    this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false); this.openGame.set(false); this.day.set(null);
     this.mode.set('cpu'); this.gameMode.set('inning');
     const kept = loadGame();
     if (kept) {
-      this.clearPlay();
+      this.clearPlay(); this.day.set(kept.day ?? null);
       this.managerToken = kept.token; this.managerCall.set(kept.call); this.view.set(kept.view); this.unsaved.set(!kept.token);
       this.revealed.set(Math.min(kept.revealed, kept.view.game!.atBats.length)); this.resumed.set(true);
       this.step.set('play');
@@ -318,23 +373,34 @@ export class ChallengeFlow {
     this.view.set(null); this.managerCall.set(null); this.managerToken = null; this.step.set('draft');
   }
 
-  protected newManagerGame() { keepGame(null); this.startManager(); }
+  /** From a game carried on: a daily game asks once more, because its one try goes with it. */
+  protected newManagerGame() {
+    if (this.step() === 'play' && this.day() && !this.openGame()) { this.openGame.set(true); return; }
+    this.dropOpen(); this.startManager();
+  }
 
   protected async playManager(slots: CSlot[], level = savedLevel(), team = this.team()) {
+    const day = this.step() === 'draft' ? this.day() : null;
     const body = toBody(slots, this.nickname() ?? this.nickChoices()?.[0]);
     if (team) body.team = team;
     this.busy.set(true); this.error.set(null);
     try {
-      const r = await capi.managerStart({ ...body, level });
+      const r = await capi.managerStart({ ...body, ...(day ? { day } : { level }) });
+      this.dropOpen(); startGame(r.view.code, r.day); this.refreshRecord();
+      if (!day) keepTeam16(slots);
       if (body.nickname) this.nickname.set(body.nickname);
       this.clearPlay(); this.current.set(null); this.revealed.set(0); this.resumed.set(false); this.unsaved.set(false);
       this.mode.set('cpu'); this.gameMode.set('inning');
       this.takeReply(r);
-      keepDraft(null);
+      keepDraft(null, !!day);
       this.step.set('play');
       api.event('cpu_game', this.session);
-    } catch (e) { this.error.set((e as Error).message); }
-    finally { this.busy.set(false); }
+    } catch (e) {
+      if (day && e instanceof ChallengeError && (e.status === 409 || e.status === 400)) {   // new cards since the draft, or the day is over
+        keepDraft(null, true); this.busy.set(false); await this.startDaily(false);
+        this.error.set("Today's cards changed. Draft again.");
+      } else this.error.set((e as Error).message);
+    } finally { this.busy.set(false); }
   }
 
   /** The player's answer: a roster slot, or 0 to leave things as they are. */
@@ -345,11 +411,12 @@ export class ChallengeFlow {
     try {
       const r = await capi.managerCall(token, answer);
       if (this.managerToken !== token) return;   // left for another game meanwhile
-      this.changeNote.set(takenOut(c, answer)); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false);
+      this.changeNote.set(takenOut(c, answer)); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
       this.takeReply(r);
     } catch (e) {
       if (this.managerToken !== token) return;
       if (e instanceof ChallengeError && e.status === 409) {
+        if (this.day()) { forgetDay(this.day()!); this.refreshRecord(); }
         keepGame(null); this.managerToken = null; this.managerCall.set(null); this.view.set(null); this.clearPlay();
         this.error.set('That game could not be carried on. Draft a new team.');
         this.step.set('draft');
@@ -358,8 +425,10 @@ export class ChallengeFlow {
   }
 
   private takeReply(r: ManagerReply) {
-    keepGame(r.saved ? null : { token: r.token, call: r.call, view: r.view, revealed: this.revealed() });
+    keepGame(r.saved ? null : { token: r.token, call: r.call, view: r.view, revealed: this.revealed(), day: r.day });
+    if (r.day && r.saved) saveDay(r.day, r.view.code);
     if (this.gone) { if (r.saved) { if (r.key) saveKey(r.view.code, r.key); setWatched(r.view.code, this.revealed()); } return; }
+    this.day.set(r.day ?? null);
     this.managerToken = r.token; this.managerCall.set(r.call); this.view.set(r.view);
     if (r.call) return;
     if (!r.saved) { this.unsaved.set(true); return; }
@@ -388,6 +457,7 @@ export class ChallengeFlow {
   protected readonly youWon = computed(() => { const g = this.game(); return !!g && g.winner !== -1 && g.winner === this.yourSide(); });
   protected readonly savedLevel = savedLevel;
   protected readonly levelHint = computed(() => {
+    if (this.day()) return `Today's game, ${dayWords(this.day()!)}.${this.dayRow() > 1 ? ` ${this.dayRow()} days in a row.` : ''} Next one at midnight Eastern.`;
     const l = this.gameLevel(), name = LEVEL_NAMES[l];
     if (l === 4) return this.youWon() ? 'You beat the Legends, the top level.' : 'Level 4 of 4: Legends, the top level.';
     return `Level ${l} of 4: ${name}. ` + (this.youWon() ? 'Next level keeps your team.' : 'Win to face tougher players.');
@@ -458,8 +528,14 @@ export class ChallengeFlow {
     effect(() => {
       const view = this.view(), call = this.managerCall(), revealed = this.revealed(), st = this.step();
       if (this.current() || !isManagerGame(view)) return;
-      if (st === 'play') keepGame({ token: untracked(() => this.managerToken), call, view: view!, revealed });
+      if (st === 'play') keepGame({ token: untracked(() => this.managerToken), call, view: view!, revealed, day: untracked(() => this.day()) });
       else if (st === 'final') keepGame(null);
+    });
+    // Road to 9, 2B: the result counts once, on the final screen of a game this device started.
+    effect(() => {
+      const v = this.view();
+      if (this.step() !== 'final' || !v) return;
+      untracked(() => { finishGame(v, !this.unsaved()); this.refreshRecord(); });
     });
     queueMicrotask(() => this.start());
   }
@@ -477,17 +553,18 @@ export class ChallengeFlow {
   }
 
   private async start() {
-    capi.me().then(m => { this.hasGuest ||= !!m.nickname; this.nickname.set(m.nickname); this.nickChoices.set(m.choices); this.meTeams.set(m.teams ?? []); this.typedOn.set(!!m.typedNames); }).catch(() => undefined);
+    capi.me().then(m => { this.hasGuest ||= !!m.nickname; this.nickname.set(m.nickname); this.nickChoices.set(m.choices); this.meTeams.set(m.teams ?? []); this.typedOn.set(!!m.typedNames); this.today.set(m.day ?? null); }).catch(() => undefined);
     const c = this.code(), vs = this.startMode();
     if (c) await this.open(c);
     else if (vs === 'manager') this.startManager(false);
+    else if (vs === 'daily') await this.startDaily(false);
     else if (vs) this.startFresh(vs, false);
     else await this.home();
   }
 
   /** Plan 27: a new game straight at the pitcher pick (from Home, "Start your own", or "Play the computer while you wait"). */
   protected startFresh(vs: 'cpu' | 'friend', push = true) {
-    this.managerCall.set(null); this.managerToken = null; this.resumed.set(false);
+    this.managerCall.set(null); this.managerToken = null; this.resumed.set(false); this.day.set(null);
     if (push) { pushEntry('challenge', `/c/new?vs=${vs}`); }
     this.current.set(null); this.view.set(null); this.error.set(null); this.note.set(null);
     this.mode.set(vs === 'cpu' ? 'cpu' : 'create');
@@ -497,6 +574,7 @@ export class ChallengeFlow {
 
   private async home() {
     this.current.set(null); this.view.set(null); this.mode.set('create');
+    this.refreshRecord(); this.day.set(null);
     this.step.set('home');
     try { this.mine.set(await capi.mine()); } catch { this.mine.set([]); }
   }
@@ -512,6 +590,7 @@ export class ChallengeFlow {
     takeKeyFromHash(code);
     this.clearPlay();
     this.managerCall.set(null); this.managerToken = null; this.resumed.set(false); this.unsaved.set(false);
+    this.refreshRecord(); this.day.set(dayOfGame(this.record(), code));
     this.current.set(code); this.error.set(null); this.step.set('loading');
     try {
       const v = await capi.view(code);
@@ -856,7 +935,7 @@ export class ChallengeFlow {
   /** Plan 25: the server picks the computer's team and plays the game at once; then the same tap-per-at-bat screens. */
   private async playComputer(body: ReturnType<typeof toBody>, level = savedLevel()) {
     const r = await capi.computer({ ...body, level });
-    saveKey(r.code, r.key);
+    saveKey(r.code, r.key); startGame(r.code); this.day.set(null);
     this.current.set(r.code);
     this.view.set(r.view);
     this.shareLink.set(links(location.origin, r.code, null).share);
@@ -884,7 +963,7 @@ export class ChallengeFlow {
   }
 
   /** New team at this game's level. */
-  protected newTeamSameLevel() { saveLevel(this.gameLevel()); if (this.managed()) { if (this.askedAboutOpen()) this.newManagerGame(); } else this.startPicking('cpu'); }
+  protected newTeamSameLevel() { if (!this.day()) saveLevel(this.gameLevel()); if (this.managed()) { if (this.askedAboutOpen()) { this.dropOpen(); this.startManager(); } } else this.startPicking('cpu'); }
 
   // ---- Sharing ----
   protected async shareChallenge() {
@@ -903,6 +982,7 @@ export class ChallengeFlow {
   protected async shareResult() {
     const g = this.game(), v = this.view();
     if (!g || !v) return;
+    if (this.day() && this.yourSide() === 0) { await this.shareDaily(); return; }
     const score = `${sideLabel(v, 0)} ${g.totals[0]}, ${sideLabel(v, 1)} ${g.totals[1]}${v.mode === 'inning' ? ' (runs)' : ''}`;
     const text = v.vsCpu ? 'Watch my game against the Computer on Pastime Rivals!'
       : v.you === 'opponent' ? `I played your Pastime Rivals challenge. Watch the game!` : `Watch our Pastime Rivals game!`;
@@ -970,7 +1050,7 @@ export class ChallengeFlow {
     if (token !== this.pitchToken || this.step() !== 'play' || this.nextAtBat() !== ab) return;
     this.pbpLine.set(''); this.pbpResultShown = false; this.pbpTypeWord = false;
     this.liveCount.set({ balls: 0, strikes: 0 });
-    this.changeNote.set(null); this.resumed.set(false);
+    this.changeNote.set(null); this.resumed.set(false); this.openGame.set(false);
     this.lastPlay.set(null);   // Plan 59 Round 2b: the held result keeps its lines until the next scene starts
     this.heldScene.set(null);
     this.scene.set({ ab, art: ok ? art : null, windup: ok && windOk ? wind : null, cf: ok && windOk && useCf ? cf : null });
@@ -1187,7 +1267,8 @@ export class ChallengeFlow {
   /** To the final screen, or to the next question of a manager game (which then says what happened on the way). */
   protected skipToFinal() {
     const from = this.revealed(), g = this.game();
-    this.since.set(this.managerCall() && g ? g.atBats.slice(from).slice(-4).map(a => `${lastName(a.batter.name)} ${playLabel(a, this.names()).toLowerCase()}`).join(', ') : '');
+    this.openGame.set(false);
+    this.since.set(this.managerCall() && g ? sinceText(g.atBats.slice(from), this.names()) : '');
     this.lastCall.set(null); this.changeNote.set(null);
     voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(g?.atBats.length ?? 0);
   }
@@ -1195,11 +1276,17 @@ export class ChallengeFlow {
   protected watchAgain() { this.clearPlay(); this.revealed.set(0); if (this.current()) setWatched(this.current()!, 0); this.step.set('play'); }
 
   protected eraOf = eraOf;
+  /** Road to 9, 2E: a search row has no season yet: the middle of the career picks the uniform. */
+  protected readonly faceOf = (h: PlayerHit | FeaturedItem) => { const y = (h.years.match(/\d{4}/g) ?? ['1950']).map(Number); return { id: h.id, year: 'year' in h ? h.year : Math.round((y[0] + y[y.length - 1]) / 2), bats: h.bats, throws: h.throws }; };
 
   protected artFor(s: { ab: CAtBat; art: SideArt | null }) { return s.art; }
   /** Plan 44: fielders wear the pitcher's era uniform. Plan 59 Round 1b: one park for the whole game. */
   protected fieldersFor(ab: CAtBat) { return fielderArt(this.manifest(), eraOf(ab.pitcher.year)); }
   protected readonly parkLook = computed(() => parkLookForView(this.view()));
+  /** Road to 9, 2E: men on base in the field view, in the batting side's colour. */
+  protected readonly menOf = (ab: CAtBat) => this.isInningGame() && ab.basesBefore ? this.menNow(ab) : null;
+  private lastMen: { ab: CAtBat; color: string } | null = null;
+  private menNow(ab: CAtBat) { if (this.lastMen?.ab !== ab) this.lastMen = { ab, color: this.sideColor(ab.battingSide) }; return this.lastMen; }
   protected playOf(ab: CAtBat) { return this.deco().deco === '3' ? playFacts(ab, this.names()) : null; }
 
   /** "2 of 6" during the regular at-bats; "Extra round 1" after, so the counter never hints at a tie. */

@@ -3,7 +3,7 @@ import { isCold, navDepth, pushEntry, stampBase } from './nav';
 import { Component, computed, effect, ElementRef, inject, signal, untracked, viewChild } from '@angular/core';
 import { api, FeaturedItem, MatchupView, PitchResult, PlayerHit, Report, SEASON_KIND_TEXT, SeasonItem, seasonKind, SimsResult, startSeason } from './api';
 import { ReportView } from './report';
-import { ChallengeFlow } from './challenge';
+import { StartMode, ChallengeFlow } from './challenge';
 import { Feedback, feedbackDue } from './feedback';
 import { capi, type CMine } from './challenge-api';
 import { gamesLinkText, mediaSignal, waitingCount } from './game-status';
@@ -51,9 +51,9 @@ export function challengeFromPath(path = typeof location !== 'undefined' ? locat
 }
 
 /** Plan 27: ?vs=cpu or ?vs=friend on /c/new opens straight at the pitcher pick. Road to 9: ?vs=manager opens the draft. */
-export function vsFromSearch(search = typeof location !== 'undefined' ? location.search : ''): 'manager' | 'cpu' | 'friend' | null {
+export function vsFromSearch(search = typeof location !== 'undefined' ? location.search : ''): StartMode | null {
   const v = new URLSearchParams(search).get('vs');
-  return v === 'manager' || v === 'cpu' || v === 'friend' ? v : null;
+  return v === 'daily' || v === 'manager' || v === 'cpu' || v === 'friend' ? v : null;
 }
 
 /** Plan 29: where a visit came from (utm_source, else ref): lowercase letters, digits and dashes, max 30; else null. */
@@ -80,7 +80,7 @@ export function pitchPhrase(balls: number, strikes: number, cap = false): string
 @Component({
   selector: 'app-root',
   imports: [ReportView, PitchScene, Scoreboard, ChallengeFlow, Feedback, HowSim, VoiceButton, PerfOverlay, ArtNoteSeen],
-  styleUrls: ['./app.css', './sims.css', './home.css', './duel-extra.css'],
+  styleUrls: ['./app.css', './sims.css', './home.css', './duel-extra.css', './wide.css'],
   templateUrl: './app.html',
 })
 export class App {
@@ -199,10 +199,10 @@ export class App {
   protected readonly challenge = signal<string | null | undefined>(challengeFromPath());
   protected readonly challengeKey = signal(0);
 
-  protected readonly challengeVs = signal<'manager' | 'cpu' | 'friend' | null>(vsFromSearch());
+  protected readonly challengeVs = signal<StartMode | null>(vsFromSearch());
 
   /** Plan 27/39: from the matchup (home). vs null opens "Your games". */
-  protected openChallenge(vs: 'manager' | 'cpu' | 'friend' | null = null) {
+  protected openChallenge(vs: StartMode | null = null) {
     this.throwToken++;   // plan 50C
     if (this.firstView()) { try { this.storage()?.setItem(SEEN_KEY, '1'); } catch { /* fine */ } }   // plan 39 R8
     if (this.canHistory()) pushEntry('challenge', vs ? `/c/new?vs=${vs}` : '/c/new');

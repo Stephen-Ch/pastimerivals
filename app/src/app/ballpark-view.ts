@@ -1,6 +1,6 @@
 import { afterRenderEffect, Component, DestroyRef, ElementRef, effect, inject, input, viewChild } from '@angular/core';
 import { ballAt, cameraAt, ParkPlay, project } from './park';
-import { FielderSheet, H, ParkPainter, W } from './park-draw';
+import { FielderSheet, H, ParkPainter, RunnerTeam, W } from './park-draw';
 
 /** Plan 44: the field-level park view. One canvas, sized to the panel at devicePixelRatio capped at 2.
  *  PitchScene's animation loop calls draw(t); this component never runs its own loop.
@@ -13,6 +13,7 @@ import { FielderSheet, H, ParkPainter, W } from './park-draw';
 export class BallparkView {
   readonly play = input.required<ParkPlay>();
   readonly sheet = input.required<FielderSheet>();
+  readonly runners = input<RunnerTeam | null>(null);
   /** Plan 59 Round 2b: a still at this play time (the scene was ended early); null while the scene's loop draws. */
   readonly holdAt = input<number | null>(null);
   private readonly cv = viewChild.required<ElementRef<HTMLCanvasElement>>('cv');
@@ -98,6 +99,6 @@ export class BallparkView {
     this.lastT = t;
     if (!this.setup() || !this.painter) return;
     const p = this.play(), [w, h] = this.units;
-    this.painter.draw(p, cameraAt(p, t, w / h), t, this.sheet(), w, h);
+    this.painter.draw(p, cameraAt(p, t, w / h), t, this.sheet(), w, h, this.runners());
   }
 }

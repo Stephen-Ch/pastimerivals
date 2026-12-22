@@ -43,17 +43,21 @@ export interface CMine { code: string; you: 'creator' | 'opponent'; creatorName:
   stage?: CStage | null; rematchSent?: boolean; creatorTeam?: string | null; opponentTeam?: string | null; }
 export interface CClash { creatorName: string; clashes: { slot: number; id: string; name: string }[]; }
 /** Plan 79: teams = 4 team name suggestions (first = default); typedNames = the 79-A1 switch. */
-export interface CMe { nickname: string | null; choices: string[]; teams?: string[]; typedNames?: boolean; }
+export interface CMe { nickname: string | null; choices: string[]; teams?: string[]; typedNames?: boolean;
+  /** 2A: today's date (Eastern), as the server sees it. */
+  day?: string; }
 
 /** Road to 9, 1B: a draft card and the twelve sets of offers. */
 export interface DraftCard { id: string; year: number; name: string; bats: string; throws: string; line: string; pos: string; bio: string; }
-export interface DraftOffer { starters: DraftCard[]; bats: DraftCard[][]; benches: DraftCard[][]; bullpens: DraftCard[][]; }
+export interface DraftOffer { starters: DraftCard[]; bats: DraftCard[][]; benches: DraftCard[][]; bullpens: DraftCard[][];
+  /** 2A: the date of a daily draft. */
+  day?: string | null; }
 /** Road to 9, 1A: one manager question. Odds are against the pitcher (a bat) or the average of the next hitters (a pitcher). */
 export interface CallChoice { slot: number; player: CPlayer; onBase: number; hr: number; k: number; }
 export interface ManagerCall { number: number; kind: 'inning' | 'jam' | 'bat'; beforePlay: number; inning: number; outs: number; bases: (string | null)[]; totals: [number, number];
   pitcher: CPlayer; next: CPlayer[]; keep: CallChoice; options: CallChoice[]; inningsLeft: number; }
 /** The game up to the open question, or the finished game (token and call null). saved false then = the daily limit refused the save. */
-export interface ManagerReply { token: string | null; call: ManagerCall | null; view: CView; key: string | null; saved: boolean; }
+export interface ManagerReply { token: string | null; call: ManagerCall | null; view: CView; key: string | null; saved: boolean; day?: string | null; }
 
 export class ChallengeError extends Error {
   constructor(message: string, readonly status: number, readonly code?: string, readonly data?: unknown) { super(message); }
@@ -117,7 +121,9 @@ async function ping(code: string, step: 'sent' | 'picking' | 'told'): Promise<vo
 
 export interface PickBody { picks: { slot: number; choices: { id: string; year: number }[] }[]; nickname?: string; turnstile?: string; level?: number; deco?: number; mode?: GameMode;
   /** Plan 79: the team name (a suggestion, a stored name on a rematch, or a typed name). */
-  team?: string; }
+  team?: string;
+  /** 2A: the daily game of this date. */
+  day?: string; }
 
 /** Plan 38: every body names its mode (the server treats a missing mode as an old app). Inning games are stored as d=3 by the server. */
 export function toBody(slots: CSlot[], nickname?: string, mode: GameMode = 'inning'): PickBody {
@@ -153,7 +159,7 @@ export const capi = {
   create: (b: PickBody) => send<{ code: string; key: string }>('POST', '/api/challenges', b),
   lock: (code: string, b: PickBody) => send<{ key: string; view: CView }>('POST', `/api/challenges/${encodeURIComponent(code)}/lock`, b),
   computer: (b: PickBody) => send<{ code: string; key: string; view: CView }>('POST', '/api/challenges/computer', b),
-  draft: () => get<DraftOffer>('/api/challenges/draft'),
+  draft: (daily = false) => get<DraftOffer>(`/api/challenges/draft${daily ? '?daily=true' : ''}`),
   managerStart: (b: PickBody) => send<ManagerReply>('POST', '/api/challenges/computer/start', b),
   managerCall: (token: string, answer: number) => send<ManagerReply>('POST', '/api/challenges/computer/call', { token, answer }),
   rematch: (code: string, b: PickBody) => send<{ code: string; key: string }>('POST', `/api/challenges/${encodeURIComponent(code)}/rematch`, b),

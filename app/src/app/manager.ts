@@ -1,5 +1,5 @@
-import type { CallChoice, CPlayer, CSlot, CView, DraftCard, DraftOffer, ManagerCall } from './challenge-api';
-import { basesPhrase, ordinal } from './inning';
+import type { CallChoice, CAtBat, CPlayer, CSlot, CView, DraftCard, DraftOffer, ManagerCall } from './challenge-api';
+import { basesPhrase, ordinal, playLabel } from './inning';
 import { lastName } from './scoreboard';
 
 /** Road to 9, 1A and 1B: the manager game (3 innings, you make the calls). Pure helpers and the copy kept on this device. */
@@ -55,13 +55,21 @@ export function takenOut(c: ManagerCall, answer: number): string | null {
   return c.kind === 'bat' ? `${o.player.name} bats for ${c.keep.player.name}.` : `${o.player.name} comes in to pitch for ${c.keep.player.name}.`;
 }
 
+/** The plays skipped on the way to a question, in a few words: the ones that scored, else the latest four. */
+export function sinceText(plays: CAtBat[], names: Map<string, string>): string {
+  const scored = plays.filter(a => a.points);
+  return (scored.length ? scored : plays.slice(-4)).map(a => `${lastName(a.batter.name)} ${playLabel(a, names).toLowerCase()}${a.points ? ` (${plural(a.points, 'run', 'runs')})` : ''}`).join(', ');
+}
+
 /** Newest season on both full teams (starters, bench and bullpen): one voice and one crowd for the whole game. */
 export const newestOf = (teams: CPlayer[][]): number => Math.max(1901, ...teams.flatMap(t => t.map(p => p.year)));
 
 // ---- Kept on this device, so a reload carries on ----
-const GAME_KEY = 'pr_manager_game', DRAFT_KEY = 'pr_manager_draft';
+const GAME_KEY = 'pr_manager_game', DRAFT_KEY = 'pr_manager_draft', DAILY_DRAFT_KEY = 'pr_daily_draft', TEAM_KEY = 'pr_last_team';
 /** token null = the game is over but the server did not save it (daily limit), so this is the only copy. */
-export interface SavedGame { token: string | null; call: ManagerCall | null; view: CView; revealed: number; }
+export interface SavedGame { token: string | null; call: ManagerCall | null; view: CView; revealed: number;
+  /** 2A: the date of a daily game; missing = an ordinary one. */
+  day?: string | null; }
 export interface SavedDraft { offer: DraftOffer; taps: number[]; }
 
 function load<T>(key: string, ok: (x: T) => boolean): T | null {
@@ -73,6 +81,10 @@ export const loadGame = () => load<SavedGame>(GAME_KEY, x => Array.isArray(x.vie
 export const keepGame = (g: SavedGame | null) => keep(GAME_KEY, g);
 /** A whole offer: a half reply must never open the draft. */
 export const isOffer = (o: DraftOffer | null | undefined): o is DraftOffer => o?.starters?.length === 3 && o.bats?.length === 9 && o.benches?.length === 3 && o.bullpens?.length === 3;
-export const loadDraft = () => load<SavedDraft>(DRAFT_KEY, x => isOffer(x.offer)
+/** The daily draft (day = today's date) and the ordinary one are kept apart; a daily draft of another day is not carried on. */
+export const loadDraft = (day: string | null = null) => load<SavedDraft>(day ? DAILY_DRAFT_KEY : DRAFT_KEY, x => isOffer(x.offer) && (x.offer.day ?? null) === day
   && Array.isArray(x.taps) && x.taps.length <= DRAFT_TAPS && x.taps.every(t => t === 0 || t === 1 || t === 2));
-export const keepDraft = (d: SavedDraft | null) => keep(DRAFT_KEY, d);
+export const keepDraft = (d: SavedDraft | null, daily = false) => keep(daily ? DAILY_DRAFT_KEY : DRAFT_KEY, d);
+/** 2B: the team of the last ordinary manager game, to play again. */
+export const loadTeam16 = () => load<CSlot[]>(TEAM_KEY, x => Array.isArray(x) && x.length === 16 && x.every((s, i) => s?.slot === i && !!s.choices?.[0]?.id));
+export const keepTeam16 = (t: CSlot[]) => keep(TEAM_KEY, t);

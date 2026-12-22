@@ -1,0 +1,17 @@
+/* Road to 9, 2F: tablets and wide windows use the room (up to 932 px); phones are as they were. */
+.fin, .fin > div { display: contents; }
+@media (min-width: 700px) and (min-height: 501px) {
+  .game.game { max-width: 932px; }
+  .fin { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  .fin > div { display: grid; gap: 10px; }
+  .list.lineup { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 10px 16px; }
+  .list.lineup .row-btn { min-height: 64px; font-size: 1.05rem; }
+  .list.legends, .list.found { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+  .fin .linescore { font-size: 1.2rem; } .fin .linescore th, .fin .linescore td { padding: 12px 4px; }
+  .game.game:has(.fin) .call { font-size: 2.2rem; } .game:has(.fin) .pbp-result, .game:has(.fin) .level-hint { font-size: 1.1rem; }
+  .actions.ways { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (orientation: landscape) and (max-height: 500px) { .game.game { max-width: 932px; } .game:has(pr-record-sheet) .flex { grid-column: 1 / -1; } }
+.pf { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lineup pr-face { width: 28px; height: 34px; margin: -3px 0; }
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 700px) { .fin { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; } .fin > div { display: grid; gap: 4px; } }

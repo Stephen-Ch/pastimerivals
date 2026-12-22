@@ -1,14 +1,17 @@
 /* Road to 9, 1A: the manager game. */
-.actions.ways { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.actions.ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .actions.ways button { padding: 4px 6px; font-size: .95rem; line-height: 1.15; min-height: 52px; }
 .actions .wide { grid-column: 1 / -1; }
 .call-main { gap: 6px; }
 @media (max-height: 640px) { .scene-wrap > .result { padding: 10px 12px; } .scene-wrap > .result p { margin-top: 4px; margin-bottom: 0; } .scene-wrap > .result .call { font-size: 1.3rem; } }
 .call-main .error, .call-main .link { flex: none; }
 @media (orientation: landscape) and (max-height: 500px) {
-  .actions.ways { grid-template-columns: 1fr; }
+  .actions.ways { grid-template-columns: 1fr 1fr; } .actions.ways button { font-size: .85rem; }
   .scene-wrap > .result { padding: 4px 12px; } .scene-wrap > .result p { margin-top: 1px; } .scene-wrap > .result .pbp-intro:not(.xtra) { display: none; } .scene-wrap > .result .half-card { padding: 1px 8px; } .scene-wrap > .result .call { font-size: 1.1rem; }
   .game:has(pr-scoreboard) .call-main { grid-column: 1 / -1; }
 }
 .open-game { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: .92rem; }
 .all-plays summary { cursor: pointer; padding: 10px 0; color: var(--accent-text); }
+.said { grid-column: 1 / -1; margin: 0; text-align: center; }
+.rec-link { font-size: .88rem; }
+@media (orientation: portrait) and (max-height: 700px) { .actions.ways { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .actions.ways button { padding: 3px 2px; font-size: .8rem; } }

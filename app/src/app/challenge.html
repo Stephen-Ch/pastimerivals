@@ -6,7 +6,8 @@
     }
 
     @case ('home') {
-      <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button></header>
+      <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button>
+        @if (recordLine(); as x) { <button type="button" class="link rec-link" (click)="step.set('record')">{{ x }} ›</button> }</header>
       <main class="flex">
         <!-- Plan 69 A1: on short screens, while the games list shows, the title is for screen readers only and the intro is not rendered. -->
         @let compact = shortScreen() && mine().length > 0;
@@ -16,18 +17,43 @@
           <button type="button" class="link small how-link" (click)="openInfo('how')">How the sim works</button>
         }
         <!-- Always rendered, so its "results waiting" status line exists before its text arrives (screen readers announce it). -->
-        <pr-games-list [list]="mineOrdered()" [waiting]="mineWaiting()" (open)="openMine($event)" />
+        <pr-games-list [list]="mineOrdered()" [waiting]="mineWaiting()" [result]="resultOf" (open)="openMine($event)" />
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       <div class="actions ways">
+        <button type="button" (click)="startDaily()">{{ todayWords() }}</button>
         <button class="primary big" type="button" (click)="startManager()">Manage a game</button>
         <button type="button" (click)="startPicking('cpu')">Quick inning</button>
         <button type="button" (click)="startPicking('create')">Challenge a friend</button>
       </div>
     }
 
+    @case ('record') {
+      <header class="bar"><button type="button" class="link" (click)="step.set('home')">‹ Back</button></header>
+      <main class="flex"><h1 #stepTitle tabindex="-1">Your record</h1><pr-record-sheet [record]="record()" [today]="today()" [levels]="levelNames" /></main>
+    }
+
+    @case ('daily') {
+      <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button></header>
+      <main class="flex">
+        <h1 #stepTitle tabindex="-1">Today's game</h1>
+        @if (openGame()) { <p>You have another game you did not finish. Today's game takes its place.</p> }
+        @else { <pr-daily-done [record]="record()" [day]="day()!" (open)="open($event)" /> }
+      </main>
+      <div class="actions">
+        @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
+        @if (openGame()) {
+          <button type="button" class="primary big" (click)="startManager(false)">Carry on with it</button>
+          <button type="button" (click)="draftDaily()">Drop it, play today's</button>
+        } @else {
+          @if (record().daily[day()!]?.result) { <button type="button" class="primary big" (click)="shareDaily()">Share result</button> }
+          <button type="button" (click)="startManager()">Manage a game</button>
+        }
+      </div>
+    }
+
     @case ('draft') {
-      <pr-draft [manifest]="manifest()" [level]="levelNames[savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" />
+      @for (k of [draftN()]; track k) { <pr-draft [day]="day()" [manifest]="manifest()" [level]="levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" /> }
     }
 
     @case ('intro') {
@@ -86,10 +112,10 @@
               @if (!s) { <p class="note">{{ handPicked() ? 'Type a name, or tap a famous season.' : 'Type a name, or tap Quick pick for a random team.' }}</p> }
             }
             <input class="search" type="search" [placeholder]="i === 0 ? 'Pitcher name, like Cy Young' : 'Batter name, like Babe Ruth'" autocomplete="off"
-                   [value]="query()" (input)="onQuery($any($event.target).value)" [attr.aria-label]="'Search for ' + slotNames[i]">
-            <ul class="list">
+                   [value]="query()" (input)="onQuery($any($event.target).value)" [attr.aria-label]="'Search for ' + (inning() ? inningRows[i] : slotNames[i])">
+            <ul class="list found">
               @for (h of hits(); track h.id) {
-                <li><button type="button" class="row-btn" (click)="choosePlayer(h)"><span>{{ h.name }} <span class="muted">{{ h.years }}@if (h.hof) { · Hall of Fame }</span></span><span class="chev" aria-hidden="true">›</span></button></li>
+                <li><button type="button" class="row-btn" (click)="choosePlayer(h)"><span class="pf"><pr-face [manifest]="manifest()" [player]="faceOf(h)" [pitching]="i === 0" /><span>{{ h.name }} <span class="muted">{{ h.years }}@if (h.hof) { · Hall of Fame }</span></span></span><span class="chev" aria-hidden="true">›</span></button></li>
               }
               @if (query() && hits().length === 0) { <li class="muted pad">No players found yet.</li> }
             </ul>
@@ -99,7 +125,7 @@
               <h2 class="legends-h">Famous seasons</h2>
               <ul class="list legends">
                 @for (f of featured()[role]!; track f.id) {
-                  <li><button type="button" class="row-btn" (click)="chooseFeatured(f)" [disabled]="busy()"><span>{{ f.name }} {{ f.year }}@if (f.hof) { <span class="muted"> · Hall of Fame</span> }</span><span class="chev" aria-hidden="true">›</span></button></li>
+                  <li><button type="button" class="row-btn" (click)="chooseFeatured(f)" [disabled]="busy()"><span class="pf"><pr-face [manifest]="manifest()" [player]="faceOf(f)" [pitching]="i === 0" /><span>{{ f.name }} {{ f.year }}@if (f.hof) { <span class="muted"> · Hall of Fame</span> }</span></span><span class="chev" aria-hidden="true">›</span></button></li>
                 }
               </ul>
             }
@@ -148,7 +174,7 @@
           <ul class="list lineup">
             @for (row of slots().slice(0, batters() + 1); track $index) {
               <li><button type="button" class="row-btn" (click)="goSlot($index)" [disabled]="busy()">
-                <span><span class="muted">{{ $index === 0 ? 'Pitcher' : ordinal($index) }}</span> {{ row ? row.choices[0].name + ' ' + row.choices[0].year : '' }}</span>
+                <span class="pf">@if (row) { <pr-face [manifest]="manifest()" [player]="row.choices[0]" [pitching]="$index === 0" /> }<span><span class="muted">{{ $index === 0 ? 'Pitcher' : ordinal($index) }}</span> {{ row ? row.choices[0].name + ' ' + row.choices[0].year : '' }}</span></span>
                 <span class="link-text" aria-hidden="true">{{ row ? 'Change' : 'Add' }}</span>
               </button></li>
             }
@@ -214,9 +240,9 @@
             <button type="button" class="link small" (click)="copy(privateLink())">Copy my private link</button>
           </div>
         }
-        @if (note()) { <p class="note" role="status">{{ note() }}</p> }
       </main>
       <div class="actions three">
+        @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
         <button class="primary big" type="button" (click)="shareChallenge()">Send to a friend</button>
         <button type="button" (click)="copyChallengeLink()">Copy link</button>
         <button type="button" (click)="startFresh('cpu')">Play the computer while you wait</button>
@@ -240,9 +266,9 @@
             <button type="button" class="link small" (click)="copy(privateLink())">Copy my private link</button>
           </div>
         }
-        @if (note()) { <p class="note" role="status">{{ note() }}</p> }
       </main>
       <div class="actions three">
+        @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
         <button class="primary big" type="button" (click)="shareChallenge()">Send the link again</button>
         <button type="button" (click)="copyChallengeLink()">Copy link</button>
         <button type="button" (click)="startFresh('cpu')">Play the computer while you wait</button>
@@ -263,9 +289,9 @@
         <!-- Road to 9, 1A: the manager's call takes the at-bat's place; the scoreboard stays. -->
         <main class="flex call-main">
           <h1 #stepTitle tabindex="-1" class="sr-only">Your call</h1>
-          <pr-call-card [call]="managerCall()!" [busy]="busy()" [since]="since()" (answer)="answerCall($event)" />
+          <pr-call-card [manifest]="manifest()" [call]="managerCall()!" [busy]="busy()" [since]="since()" (answer)="answerCall($event)" />
           @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-          @if (resumed()) { <button type="button" class="link small" (click)="newManagerGame()">Start a new game</button> }
+          @if (resumed()) { <ng-container [ngTemplateOutlet]="another" /> }
         </main>
       } @else {
       @if (sideText(); as st) { <p class="side-line" [attr.aria-hidden]="st === sideBlank ? 'true' : null">{{ st }}</p> }
@@ -276,7 +302,7 @@
           <!-- Plan 59 Round 2b: after the at-bat the scene stays on screen, held (scene() is null, heldScene() keeps it) -->
           @for (k of [s.ab.index]; track k) {
             <pr-pitch-scene [era]="eraOf(s.ab.pitcher.year)" [throws]="s.ab.pitcher.throws" [bats]="hitsFrom(s.ab.batter.bats, s.ab.pitcher.throws)" [outcome]="s.ab.outcome"
-                            [seed]="s.ab.seed" [deco]="deco().deco" [side]="artFor(s)" [windup]="s.windup" [cf]="s.cf ?? null" [call]="callOf(s.ab)" [fielders]="fieldersFor(s.ab)" [look]="parkLook()" [play]="playOf(s.ab)" [quietCaption]="announcer()" [held]="!scene()" (cue)="onCue($event)" (boardChange)="liveCount.set($event)" (done)="sceneDone()">
+                            [seed]="s.ab.seed" [deco]="deco().deco" [side]="artFor(s)" [windup]="s.windup" [cf]="s.cf ?? null" [call]="callOf(s.ab)" [fielders]="fieldersFor(s.ab)" [look]="parkLook()" [play]="playOf(s.ab)" [onBase]="menOf(s.ab)" [quietCaption]="announcer()" [held]="!scene()" (cue)="onCue($event)" (boardChange)="liveCount.set($event)" (done)="sceneDone()">
               @if (!scene()) {
                 <div sceneOver class="ll-held">
                   @if (lastCall()) { <p class="result-word" role="status" [style.background]="wordColors().bg" [style.color]="wordColors().fg" [style.border-top-color]="wordColors().edge">@if (isInningGame() && yourSide() !== null && lastSide() !== null) { <span class="team-chip" aria-hidden="true" [style.background]="sideColor(lastSide()!)" [style.color]="chipInk(lastSide()!)">{{ lastSide() === yourSide() ? 'YOU' : 'THEM' }}</span> }{{ lastCall() }}</p> }
@@ -307,7 +333,7 @@
             @else if (baseText()) { <p class="base-line">{{ baseText() }}</p> }
             @if (halfCard()) { <p class="half-card">{{ halfCard() }}</p> }
             @if (changeNote(); as x) { <p class="half-card" role="status">{{ x }}</p> }
-            @if (resumed()) { <p class="note">Your game is where you left it. <button type="button" class="link small" (click)="newManagerGame()">Start a new game</button></p> }
+            @if (resumed()) { <p class="note">Your game is where you left it. <ng-container [ngTemplateOutlet]="another" /></p> }
             @if (revealed() === 0) { <p class="note">@if (managed()) { 3 innings. Tied? Up to 6 extra. } @else if (isInningGame()) { One inning. Tied? Up to 3 extra. }Tap Pitch to see each at-bat.@if (llArt()) { <span class="ll-art" (prArtNoteSeen)="artNoteSeen()" [prArtNotePaused]="!!info()"> {{ artShort }}</span> }</p> }
             @if (nextAtBat(); as n) {
               <p class="muted">{{ isInningGame() ? halfLabel(n.inning ?? 1, n.battingSide) + ' · ' + batsLine(n.battingSide) : roundLabel(n) + ' · ' + sideName(n.battingSide) + ' batting' }}</p>
@@ -339,12 +365,15 @@
         @if (announcer() && pbpFinal().length) { <p class="pbp-result">{{ pbpFinal().join(' ') }}</p> }
         @if (view()?.vsCpu && yourSide() === 0) {
           <p class="level-hint">{{ levelHint() }}</p>
-          @if (!youWon() && gameLevel() > 1) {
+          @if (!day() && !youWon() && gameLevel() > 1) {
             <button type="button" class="link small" (click)="sameTeamAgain(gameLevel() - 1)" [disabled]="busy()">Try an easier computer</button>
           }
         }
         @if (isInningGame() && g) {
+          <div class="fin"><div>
+          <pr-hero-card [game]="g" [manifest]="manifest()" [name]="teamWord" [color]="sideColor" />
           <pr-deciding-play [game]="g" [you]="yourSide()" [name]="plainName" [color]="sideColor" />
+          </div><div>
           <table class="linescore" aria-label="Line score">
             <thead><tr><th></th>@for (n of lineInnings(); track n) { <th>{{ n }}</th> }<th>R</th></tr></thead>
             <tbody>
@@ -367,6 +396,7 @@
               </ol>
             }
           </div></details>
+          </div></div>
           <button type="button" class="link small how-link" (click)="openInfo('how')">How the sim works</button>
         } @else {
         @if (g?.notes?.length) { <p class="note">Both of you picked the same player. The challenger picked first, so a backup stepped in.</p> }
@@ -383,23 +413,30 @@
           </div>
         }
         @if (deco().unknown) { <button type="button" class="link small" (click)="reload()">Refresh for the latest version</button> }
-        @if (openGame()) { <p class="open-game" role="alert">You have a game you did not finish. <button type="button" class="link" (click)="startManager()">Carry on with it</button> Or tap again to drop it and start a new one.</p> }
+        @if (openGame()) { <p class="open-game" role="alert">You have a game you did not finish. <button type="button" class="link" (click)="startManager()">Carry on with it</button> Or tap again to drop it and start a new one.@if (openDaily()) { It is your one try at today's game. }</p> }
         @if (unsaved()) { <p class="note">You reached today's limit of saved games, so this one is not kept.</p> }
-        @if (note()) { <p class="note" role="status">{{ note() }}</p> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       @if (askFeedback()) {
         <pr-feedback [where]="view()?.vsCpu ? 'cpu' : 'friend'" [level]="view()?.vsCpu ? gameLevel() : null" [result]="fbResult()" [mode]="view()?.mode ?? 'classic'" />
       }
       @if (view()?.vsCpu && yourSide() === 0) {
-        @if (youWon() && gameLevel() < 4) {
+        @if (day()) {
+          <div class="actions">
+            @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
+            <button class="primary big" type="button" (click)="shareDaily()">Share result</button>
+            <button type="button" (click)="startManager()">Manage a game</button>
+          </div>
+        } @else if (youWon() && gameLevel() < 4) {
           <div class="actions three">
+            @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
             <button class="primary big" type="button" (click)="sameTeamAgain(gameLevel() + 1)" [disabled]="busy()">Next: {{ levelNames[gameLevel() + 1] }}</button>
             <button type="button" (click)="newTeamSameLevel()">New team</button>
             @if (!unsaved()) { <button type="button" (click)="shareResult()">Share the game</button> }
           </div>
         } @else {
           <div class="actions three">
+            @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
             <button class="primary big" type="button" (click)="newTeamSameLevel()">New team</button>
             <button type="button" (click)="sameTeamAgain()" [disabled]="busy()">Same team again</button>
             @if (!unsaved()) { <button type="button" (click)="shareResult()">Share the game</button> }
@@ -407,6 +444,7 @@
         }
       } @else {
         <div class="actions three">
+          @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
           <button class="primary big send-result" type="button" (click)="shareResult()">{{ view()?.you === 'opponent' ? 'Send the result to ' + sideLabel(0) : 'Share the game' }}</button>
           @if (yourSide() !== null && !view()?.vsCpu) { <button type="button" (click)="startPicking('rematch')">Rematch</button> }
           @else { <button type="button" (click)="newChallenge()">Start your own</button> }
@@ -430,3 +468,5 @@
   @if (info(); as k) { <pr-how-sim [kind]="k" (close)="closeInfo()" /> }
   <footer class="notice">The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at 20 Sunset Rd., Newark, DE 19711.</footer>
 </div>
+
+<ng-template #another><button type="button" class="link small" (click)="newManagerGame()">{{ openGame() ? "Drop today's game? One try a day. Tap again to drop it" : 'Start a new game' }}</button></ng-template>

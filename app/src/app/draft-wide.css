@@ -1,0 +1,12 @@
+/* Road to 9, 2E and 2F: the drafted team with its pictures; larger cards on tablets. */
+.roster pr-face { display: inline-block; vertical-align: middle; width: 26px; height: 30px; margin-right: 8px; border-radius: 4px; }
+.roster li { line-height: 1.15; }
+@media (max-height: 740px) { .roster pr-face { display: none; } }
+@media (min-width: 700px) and (min-height: 501px) {
+  .offers { flex: 0 1 760px; gap: 16px; }
+  .offers .nm { font-size: 1.2rem; } .yr { font-size: .95rem; } .st { font-size: .92rem; } .st b { font-size: 1.3rem; }
+  .groups { flex: 0 1 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .group { padding: 16px 12px; gap: 18px; justify-content: flex-start; } .mate { display: block; } .mate .nm { font-size: 1.1rem; display: block; } .mate .st { justify-content: flex-start; margin-top: 4px; }
+  .roster { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, auto); grid-auto-flow: column; gap: 10px 20px; font-size: 1.1rem; }
+  .roster pr-face { display: inline-block; width: 60px; height: 72px; border-radius: 6px; margin-right: 12px; }
+}

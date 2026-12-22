@@ -8,3 +8,4 @@
   .dp-word { font-size: 1.15rem; }
   .dp-line { font-size: .85rem; }
 }
+@media (min-width: 700px) and (min-height: 501px) { .dp { padding: 14px; } .dp-word { font-size: 2.2rem; } .dp-line { font-size: 1.15rem; } }

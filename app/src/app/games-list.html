@@ -3,7 +3,7 @@
   @for (m of shown(); track m.code) {
     <li><button type="button" class="row-btn" [class.best]="isWaiting(m)" (click)="open.emit(m.code)">
       <span class="txt"><span class="l1">@if (m.mode !== 'inning') { <span class="tag">Classic ·&nbsp;</span> }<span class="names">{{ names(m) }}</span></span>
-        <span class="st muted">{{ stageWords(m) }}</span></span><span class="chev" aria-hidden="true">›</span>
+        <span class="st muted">{{ words(m) }}</span></span><span class="chev" aria-hidden="true">›</span>
     </button></li>
   }
 </ul>

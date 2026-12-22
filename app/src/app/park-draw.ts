@@ -1,4 +1,5 @@
 import { ParkLook } from './art';
+import { Runner, runnerAt, RunnerSpot } from './runners';
 import { ballAt, CAM, Camera, edgeDist, fielderAt, FR, ParkPlay, pol, NEAR, wallDist } from './park';
 
 // Plan 44: draws the park at field level on a 2D canvas, in W x H panel units (760 x 480), from the approved prototype
@@ -209,6 +210,25 @@ function dirtFill(c: CanvasRenderingContext2D, look: ParkLook): CanvasPattern | 
 
 export interface FielderSheet { img: HTMLImageElement | null; cell: [number, number]; footY: number; era: string; }
 
+/** Road to 9, 2E: the batting side's men on base, in their colour. */
+export interface RunnerTeam { list: Runner[]; color: string; }
+
+/** The running figure of a sheet with a colour washed over it (one small canvas per sheet and colour). */
+const washed = new Map<string, HTMLCanvasElement>();
+function runningMan(sheet: FielderSheet, color: string): HTMLCanvasElement | null {
+  const img = sheet.img;
+  if (!img?.complete || !img.naturalWidth || typeof document === 'undefined') return null;
+  const key = `${img.src}|${color}`, had = washed.get(key);
+  if (had) return had;
+  const [w, h] = sheet.cell, cv = document.createElement('canvas'), c = cv.getContext('2d');
+  if (!c) return null;
+  cv.width = w; cv.height = h;
+  c.drawImage(img, FR.run * w, 0, w, h, 0, 0, w, h);
+  c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.8; c.fillStyle = color; c.fillRect(0, 0, w, h);
+  washed.set(key, cv);
+  return cv;
+}
+
 export class ParkPainter {
   constructor(private c: CanvasRenderingContext2D) {}
   private cam!: Camera;
@@ -282,7 +302,7 @@ export class ParkPainter {
   }
 
   /** One frame of the park view at scene time t. */
-  draw(play: ParkPlay, cam: Camera, t: number, sheet: FielderSheet, w = W, h = H) {
+  draw(play: ParkPlay, cam: Camera, t: number, sheet: FielderSheet, w = W, h = H, team: RunnerTeam | null = null) {
     this.w = w; this.h = h; this.cx = w / 2; this.cy = h / 2; this.thin = false;
     this.setCam(cam); this.f = w / 2 / Math.tan(rad(cam.fov) / 2);
     const c = this.c;
@@ -293,7 +313,10 @@ export class ParkPainter {
     const sh = this.proj(b[0], b[1], 0.05);
     if (sh) { const r = Math.max(1.8, (0.7 * this.f) / sh[2]); c.fillStyle = '#00000055'; c.beginPath(); c.ellipse(sh[0], sh[1], r * 1.4, r * 0.45, 0, 0, 7); c.fill(); }
     const fs = play.fielders.map(f => fielderAt(f, t)).sort((p, q) => q.at[1] - p.at[1]);   // far first
-    for (const f of fs) this.fielder(f.at, f.frame, f.moving, t, sheet);
+    const rs = (team?.list ?? []).flatMap(r => { const s = runnerAt(r, t); return s && s.at[1] + Math.abs(s.at[0]) > 24 ? [s] : []; }).sort((p, q) => q.at[1] - p.at[1]);   // not right in front of the lens
+    let k = 0;
+    for (const f of fs) { while (k < rs.length && rs[k].at[1] > f.at[1]) this.runner(rs[k++], t, sheet, team!.color); this.fielder(f.at, f.frame, f.moving, t, sheet); }
+    while (k < rs.length) this.runner(rs[k++], t, sheet, team!.color);
     const bp = this.proj(b[0], b[1], b[2]);
     if (bp) { const r = Math.max(4, (0.6 * this.f) / bp[2]); c.fillStyle = '#fbf8f1'; c.strokeStyle = '#2b2a28'; c.lineWidth = 1.4; c.beginPath(); c.arc(bp[0], bp[1], r, 0, 7); c.fill(); c.stroke(); }
   }
@@ -385,6 +408,20 @@ export class ParkPainter {
     c.beginPath(); c.roundRect(X - 2 * u, Y - 10.5 * u, 4 * u, 10.5 * u, u); c.fill();
     c.beginPath(); c.arc(X, Y - 12 * u, 1.6 * u, 0, 7); c.fill();
     if (frame === FR.high) c.fillRect(X - 2.6 * u, Y - 16 * u, 1.2 * u, 6 * u);
+  }
+
+  /** A man on base: the running figure washed in his side's colour, on a disc of that colour with a dark edge. */
+  private runner(s: RunnerSpot, t: number, sheet: FielderSheet, color: string) {
+    const b = this.proj(s.at[0], s.at[1], 0);
+    if (!b) return;
+    const c = this.c, man = Math.max(16, (6.4 * this.f) / b[2]), [cw, ch] = sheet.cell, k = man / (306 * ch / 420);
+    c.beginPath(); c.ellipse(b[0], b[1], man * 0.34, man * 0.11, 0, 0, 7); c.fillStyle = color; c.fill(); c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke();
+    const fig = runningMan(sheet, color), bob = s.moving ? Math.abs(Math.sin(t * 22)) * man * 0.04 : 0;
+    if (fig) { c.drawImage(fig, b[0] - (cw / 2) * k, b[1] - sheet.footY * k - bob, cw * k, ch * k); return; }
+    const u = man / 12, Y = b[1] - bob;
+    c.fillStyle = color;
+    c.beginPath(); c.roundRect(b[0] - 2 * u, Y - 10.5 * u, 4 * u, 10.5 * u, u); c.fill(); c.stroke();
+    c.beginPath(); c.arc(b[0], Y - 12 * u, 1.6 * u, 0, 7); c.fill(); c.stroke();
   }
 
   private park(look: ParkLook, plate = true) {

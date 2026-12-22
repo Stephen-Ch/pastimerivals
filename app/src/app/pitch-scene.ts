@@ -1,6 +1,9 @@
 import { afterRenderEffect, Component, computed, DestroyRef, ElementRef, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { CfArt, Era, FielderArt, ParkLook, SideArt, WindupArt } from './art';
 import { BallparkView } from './ballpark-view';
+import type { CAtBat } from './challenge-api';
+import { RunnerTeam } from './park-draw';
+import { runnersOf } from './runners';
 import { Call, countFor, Deco, finalCaption, FinalKind, OutcomeKey, PITCH_CAPTION, PitchKind, PlayFacts, Trajectory } from './logic';
 import { buildPlay, CF_F, cfLayout, hasPark, landAt, ParkPlay, PITCHER_CELL_FOOT, SIDE_F, sideCamera, WINDUP_F, WINDUP_FOOT, windupCamera, windupSpriteH } from './park';
 import { backdropKey, BackdropPlace, BackdropView, FielderSheet, LOOKS, renderBackdrop } from './park-draw';
@@ -556,7 +559,7 @@ export function ringAt(pt: number, ball: { x: number; y: number; r: number } | n
       </div>
       @if (park(); as pk) {
         <div class="park" aria-hidden="true" [style.opacity]="parkFade()" [style.transform]="parkShake() ? 'translateX(' + parkShake() + 'px)' : null">
-          <pr-ballpark-view [play]="pk.play" [sheet]="sheet()" [holdAt]="parkHold()" />
+          <pr-ballpark-view [play]="pk.play" [sheet]="sheet()" [runners]="men(pk.play)" [holdAt]="parkHold()" />
           @if (parkWord(); as w) {
             @let wb = w.plate ? parkWordBox() : null;
             <svg class="words" [attr.viewBox]="wb?.vb ?? '0 0 760 480'" preserveAspectRatio="none">
@@ -736,6 +739,13 @@ export class PitchScene {
   readonly look = input<ParkLook | null>(null);
   /** Plan 44: what the server decided about the play (inning and friend games; practice passes null). */
   readonly play = input<PlayFacts | null>(null);
+  /** Road to 9, 2E: the at-bat with its bases and the batting side's colour (Last Licks); null = no men on base are drawn. */
+  readonly onBase = input<{ ab: CAtBat; color: string } | null>(null);
+  private menFor: { play: ParkPlay; team: RunnerTeam | null } | null = null;
+  protected men(play: ParkPlay): RunnerTeam | null {
+    if (this.menFor?.play !== play) { const o = this.onBase(); this.menFor = { play, team: o ? { list: runnersOf(o.ab, play), color: o.color } : null }; }
+    return this.menFor.team;
+  }
   protected readonly park = signal<ParkTiming | null>(null);
   /** Plan 73: big moments (the Duel only): slow window on a home run, words on the era plate, flash ring, strikeout punch. */
   readonly bigMoments = input(false);

@@ -16,6 +16,8 @@ const TYPES: Record<string, string> = {
 type Fx = (name: string) => string;
 const reader = (swap: Record<string, string>): Fx => name => readFileSync(join(FIX, swap[name] ?? name), 'utf8');
 /** Plan 59 Round 1b: a resolved Last Licks game (inning mode) at /c/<LL_CODE>. */
+/** Road to 9, 2A: the server's date. */
+export const DAY = '2026-12-22';
 export const LL_CODE = 'E2eLastLicksGame000001';
 /** Plan 59 Round 1b: swaps that make the Duel batter a righty (Hank Aaron 1957). */
 export const RIGHTY: Record<string, string> = { 'card-bat.json': 'card-bat-righty.json', 'matchup.json': 'matchup-righty.json', 'matchup-random.json': 'matchup-random-righty.json' };
@@ -32,16 +34,16 @@ const STUBS: [RegExp, (route: Route, url: URL, fixture: Fx) => Promise<void>][] 
   [/^\/api\/players\/search$/, (r, _u, fixture) => json(r, fixture('players-search.json'))],
   [/^\/api\/players\/[^/]+\/seasons$/, (r, _u, fixture) => json(r, fixture('seasons.json'))],
   [/^\/api\/card$/, (r, u, fixture) => json(r, fixture(u.searchParams.get('role') === 'pit' ? 'card-pit.json' : 'card-bat.json'))],
-  [/^\/api\/me$/, (r, _u, fixture) => json(r, fixture('me.json'))],   // plan 79: swap for me-teams.json
+  [/^\/api\/me$/, (r, _u, fixture) => json(r, JSON.stringify({ day: DAY, ...JSON.parse(fixture('me.json')) }))],   // plan 79: swap for me-teams.json
   [/^\/api\/challenges\/era$/, r => json(r, '{"dh":true,"runnerOnSecond":false,"season":1927,"batters":9}')],   // plan 79 C
   [/^\/api\/challenges\/similar$/, r => json(r, '[]')],   // plan 79 C
   [/^\/api\/challenges\/mine$/, (r, _u, fixture) => json(r, fixture('mine.json'))],   // plan 69: swap for mine-status.json
   [new RegExp(`^/api/challenges/${LL_CODE}$`), (r, _u, fixture) => json(r, fixture('challenge-inning.json'))],
   [new RegExp(`^/api/challenges/${LL_CODE}/`), r => r.fulfill({ status: 204 })],
-  [/^\/api\/challenges\/draft$/, r => json(r, JSON.stringify(MG_DRAFT))],   // road to 9: the recorded manager game; token tN = question N
+  [/^\/api\/challenges\/draft$/, (r, u) => json(r, JSON.stringify(u.searchParams.get('daily') ? { ...MG_DRAFT, day: DAY } : MG_DRAFT))],   // road to 9: the recorded manager game; token tN = question N
   [/^\/api\/challenges\/computer\/(start|call)$/, r => {
-    const token = (r.request().postDataJSON() as { token?: string }).token, k = token ? Number(token.slice(1)) + 1 : 0;
-    return json(r, JSON.stringify(k < MG_CALLS.length ? { token: 't' + k, call: MG_CALLS[k], view: mgView(k), key: null, saved: false } : { token: null, call: null, view: MG_VIEW, key: 'k'.repeat(43), saved: true }));
+    const b = r.request().postDataJSON() as { token?: string; day?: string }, k = b.token ? Number(b.token.slice(1)) + 1 : 0, day = b.day ?? (b.token?.[0] === 'd' ? DAY : null), t = day ? 'd' : 't';
+    return json(r, JSON.stringify(k < MG_CALLS.length ? { token: t + k, call: MG_CALLS[k], view: mgView(k), key: null, saved: false, day } : { token: null, call: null, view: MG_VIEW, key: 'k'.repeat(43), saved: true, day }));
   }],
   [new RegExp(`^/api/challenges/${MG_VIEW.code}$`), r => json(r, JSON.stringify(MG_VIEW))],
   [/^\/api\/challenges(\/.*)?$/, r => json(r, '{}', 404)],
