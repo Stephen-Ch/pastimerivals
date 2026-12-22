@@ -96,7 +96,13 @@ def _head_manifest():
 def test_manifest_keys_only_grow_and_only_listed_urls_change():
     import json
     old, new = _head_manifest(), json.load(open('app/public/art-manifest.json'))
-    assert old['tones'] == new['tones'] and old['fielder'] == new['fielder'] and old['cell'] == new['cell']
+    # Road to 9, 1C: tones only grow, and only by Negro Leagues players; every fielder sheet is the colour one, same layout.
+    import csv
+    ngl = {r['id'] for r in csv.DictReader(open('data/tone/tones-ngl.csv', encoding='utf-8-sig'))}
+    assert {k: new['tones'].get(k) for k in old['tones']} == old['tones'] and old['cell'] == new['cell']
+    assert set(new['tones']) - set(old['tones']) <= ngl
+    assert all(old['fielder'][k] == new['fielder'][k] for k in ('cell', 'footY')) and old['fielder'].keys() == new['fielder'].keys()
+    assert old['fielder']['sheets'].keys() == new['fielder']['sheets'].keys() and not set(old['fielder']['sheets'].values()) & set(new['fielder']['sheets'].values())
     for sec in ('cards', 'sheets'):
         for k, v in old[sec].items():
             assert k in new[sec], k
