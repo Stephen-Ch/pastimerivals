@@ -37,7 +37,7 @@ describe('App', () => {
     const el = fixture.nativeElement as HTMLElement;
     // Plan 39: the matchup is home for everyone, with the ways to switch modes.
     await new Promise(r => setTimeout(r, 0)); fixture.detectChanges(); await fixture.whenStable();
-    expect(el.textContent).toContain('Play an inning');
+    expect(el.textContent).toContain('Manage a game');
     expect(el.textContent).toContain('Challenge a friend');
     expect(el.textContent).toContain('About the art');
     expect(el.textContent).toContain('How the sim works');
@@ -125,7 +125,7 @@ describe('App', () => {
     expect(vsFromSearch('')).toBeNull();
   });
 
-  it('a new player sees the first matchup, the hint and the art note line (no pop-up, plan 76); Play an inning marks the visit seen (plan 36/39)', async () => {
+  it('a new player sees the first matchup, the hint and the art note line (no pop-up, plan 76); Manage a game marks the visit seen (plan 36/39)', async () => {
     localStorage.removeItem('pr_seen');
     localStorage.removeItem('pr_art_note');
     const fixture = TestBed.createComponent(App);
@@ -137,7 +137,7 @@ describe('App', () => {
     expect(el.textContent).not.toContain('Why don\'t the players look like the real ones?');   // plan 76 A: no pop-up
     expect(el.querySelector('[role=dialog]')).toBeNull();
     expect(el.querySelector('.art-line')?.textContent).toContain('generic ballplayers, not portraits');
-    (Array.from(el.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Play an inning') as HTMLButtonElement).click();
+    (Array.from(el.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Manage a game') as HTMLButtonElement).click();
     expect(localStorage.getItem('pr_seen')).toBe('1');
   });
 

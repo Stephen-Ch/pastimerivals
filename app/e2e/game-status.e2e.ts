@@ -164,7 +164,7 @@ test('A1 the waiting status line exists before any games load (screen readers an
   const hn = await serve(context, { storage: { pr_seen: '1' } });   // mine.json is [] here
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/c/new');
-  await page.getByRole('button', { name: 'Play the computer' }).waitFor();
+  await page.getByRole('button', { name: 'Quick inning' }).waitFor();
   await expect(page.locator('main [role=status].waiting-line')).toHaveCount(1);
   await expect(page.locator('main [role=status].waiting-line')).toHaveText('');
   await expect(page.locator('main .pager')).toHaveCount(0);
