@@ -385,6 +385,7 @@ export function resultLine(ctx: ResultCtx): PbpLine {
 export interface RecapAb {
   outcome: OutcomeKey; battingSide: number; inning: number; outsBefore: number; outsAfter: number;
   basesBefore: (string | null)[]; basesAfter: (string | null)[]; scored: string[]; runnersOut: string[]; doublePlay: boolean; batterId: string;
+  /** Missing = the same pitcher all half. */ pitcherId?: string;
 }
 export interface RecapCtx {
   key: string; index: number; ab: RecapAb; outAt: (from: number) => string;
@@ -430,9 +431,9 @@ export function recapLines(ctx: RecapCtx): PbpLine[] {
     if (OUT_AT[`${from}.${at}`]) out.push(line([P(OUT_AT[`${from}.${at}`])]));
   }
   // Pitcher recap.
-  const kInHalf = ctx.halfPlays.filter(p => p.outcome === 'k').length;
+  const kInHalf = ctx.halfPlays.filter(p => p.outcome === 'k' && p.pitcherId === ab.pitcherId).length;
   const oneTwoThree = ctx.halfEnds && ctx.halfPlays.length === 3 && ctx.halfPlays.every(p => p.outsAfter > p.outsBefore && p.scored.length === 0) && !ctx.capped;
-  if (ab.outcome === 'k') out.push(line([P(kInHalf >= 2 || oneTwoThree ? P_DEAL[role] : pick(r, ctx.pitcherHadK === false ? P_K[role].slice(1) : P_K[role]))]));
+  if (ab.outcome === 'k') out.push(line([P(kInHalf >= 2 || (oneTwoThree && ctx.halfPlays.every(p => p.pitcherId === ab.pitcherId)) ? P_DEAL[role] : pick(r, ctx.pitcherHadK === false ? P_K[role].slice(1) : P_K[role]))]));
   else if ((['bb', 'hbp', 'single', 'double', 'triple'] as OutcomeKey[]).includes(ab.outcome) && (ab.basesAfter[1] || ab.basesAfter[2]) && ab.outsAfter < 3)
     out.push(line([P(pick(r, P_JAM[role]))]));
   if (ctx.halfEnds) {

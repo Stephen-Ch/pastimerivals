@@ -4,7 +4,7 @@ import { ChallengeFlow } from './challenge';
 import { voice } from './audio';
 import { inningResult } from './inning';
 import { CGame, CView, ManagerReply } from './challenge-api';
-import { callText, draftPicks, draftStats, DRAFT_TAPS, loadGame, takenOut } from './manager';
+import { callCost, callText, draftPicks, draftStats, DRAFT_TAPS, loadGame, takenOut } from './manager';
 import { MG_ANSWERS, MG_CALLS, MG_DRAFT, MG_VIEW, mgView } from './manager-fixture';
 import { vsFromSearch } from './app';
 
@@ -214,5 +214,42 @@ describe('road to 9, 1A: the game on screen', () => {
 
   it('New team after a manager game goes back to the draft', async () => {
     const m = await mount({ code: MG_VIEW.code }); await m.tap('Skip to final'); await m.tap('New team'); expect(m.c.step()).toBe('draft');
+  });
+
+  // Code review, round 1
+  it('an unfinished game is not dropped without a word: the first tap asks, "Carry on" returns to it, a second tap starts anew', async () => {
+    const open = JSON.stringify({ token: 't1', call: MG_CALLS[1], view: mgView(1), revealed: 7 });
+    for (const label of ['New team', /^\s*Next: /]) {
+      localStorage.setItem('pr_manager_game', open); sent = [];
+      const m = await mount({ code: MG_VIEW.code }); if (m.c.step() === 'play') await m.tap('Skip to final');
+      await m.tap(label); expect(m.c.step()).toBe('final'); expect(m.text()).toContain('a game you did not finish'); expect(localStorage.getItem('pr_manager_game')).toBe(open); expect(sent).toEqual([]);
+      await m.tap(label); expect(m.c.step()).toBe(label === 'New team' ? 'draft' : 'play');
+      localStorage.setItem('pr_manager_game', open);
+      const n = await mount({ code: MG_VIEW.code }); await n.tap(label); await n.tap('Carry on with it'); expect(n.c.revealed()).toBe(7); expect(n.c.managerCall().number).toBe(1);
+      m.f.destroy(); n.f.destroy();
+    }
+  });
+  it('leaving while an answer is on its way keeps the game and leaves the address alone', async () => {
+    const m = await mount(); await m.start(); await m.tap('Skip to my next call');
+    let p = m.c.answerCall(MG_ANSWERS[0]); m.f.destroy(); await p;
+    expect(loadGame()!.token).toBe('t1'); expect(loadGame()!.revealed).toBe(MG_CALLS[0].beforePlay);
+    const n = await mount(); next = MG_CALLS.length - 1; history.replaceState(null, '', '/'); p = n.c.answerCall(0); n.f.destroy(); await p;
+    expect(location.pathname).toBe('/'); expect(loadGame()).toBeNull(); expect(localStorage.getItem('pr-key-' + MG_VIEW.code)).toBeTruthy();
+  });
+  it('leaving while Play ball is on its way keeps the new game', async () => {
+    const m = await mount(); await m.tap('Pick for me'); m.button('Play ball').click(); m.f.destroy(); await new Promise(r => setTimeout(r, 20));
+    expect(loadGame()!.token).toBe('t0');
+  });
+  it('focus moves to the question when a card opens, and back to the game after the answer', async () => {
+    const m = await mount(); document.body.appendChild(m.el); await m.start();
+    await m.tap('Skip to my next call'); expect(document.activeElement?.textContent).toBe('Your call');
+    m.button(/Leave him in/).click(); await m.settle(); expect(document.activeElement?.textContent).toBe('Play the game'); m.el.remove();
+  });
+  it('a quick inning started from a resumed game says nothing about a game left open', async () => {
+    const m = await mount(); await m.start(); m.f.destroy();
+    const n = await mount(); expect(n.text()).toContain('Your game is where you left it'); await n.tap('Start a new game'); expect(n.c.step()).toBe('draft'); await n.tap('Quick inning ›'); expect(n.c.resumed()).toBe(false);
+  });
+  it('extra innings are not called the last inning', () => {
+    expect(callCost({ ...MG_CALLS[4], inning: 4, inningsLeft: 0 })).toContain('extra innings'); expect(callCost(MG_CALLS[4])).toContain('last inning');
   });
 });

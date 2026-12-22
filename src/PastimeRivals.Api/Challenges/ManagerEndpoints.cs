@@ -27,7 +27,16 @@ public static partial class ChallengeEndpoints
     /// A manager game being played. It lives only in the player's browser, encrypted with the app's keys, so nothing is stored for a game
     /// nobody finishes. Every request plays the game again from the first pitch with the answers so far.
     /// </summary>
-    private sealed record ManagerToken(string Code, Guid Guest, string Seed, int Level, List<PickRef> Home, List<PickRef> Visitors, List<int> Calls, string? Team, bool Typed);
+    private sealed record ManagerToken(string Code, Guid Guest, string Seed, int Level, List<PickRef> Home, List<PickRef> Visitors, List<int> Calls, string? Team, bool Typed, string? Seen = null);
+
+    /// <summary>What the player has watched so far. If new stats or rules would replay it differently, the game cannot be carried on.</summary>
+    private static string SeenOf(ManagedState s) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(s.Plays)));
+    private static ManagedState Replay(ManagerToken t, IMatchupOracle oracle, out ManagerRules.Table table)
+    {
+        var master = Convert.FromBase64String(t.Seed);
+        table = new ManagerRules.Table(t.Home, t.Visitors, oracle);
+        return ManagedGame.Play(table.Setup(ManagerRules.EraOf(t.Home, oracle), n => ManagerRules.SeedFor(master, n)), t.Calls);
+    }
 
     public static readonly TimeSpan ManagerTokenLife = TimeSpan.FromHours(72);
     private const int MaxTokenLength = 16_000;
@@ -90,6 +99,8 @@ public static partial class ChallengeEndpoints
                 try { t = JsonSerializer.Deserialize<ManagerToken>(Protector(dp).Unprotect(sealedText)); } catch (CryptographicException) { /* changed, expired or from another server */ }
             if (t is null) return Results.Conflict(new { error = "over" });
             if (await CurrentGuest(ctx, store) is not { } g || g.Id != t.Guest) return Results.Conflict(new { error = "over" });
+            try { if (SeenOf(Replay(t, await play.OracleAsync(), out _)) != t.Seen) return Results.Conflict(new { error = "over" }); }
+            catch (ArgumentException) { return Results.Conflict(new { error = "over" }); }
             t.Calls.Add(body.Answer);
             try { return await PlayOn(t, g, ctx, store, play, cfg, dp, misses); }
             catch (ArgumentException) { return Results.BadRequest(new { error = "That player is not available." }); }
@@ -108,14 +119,13 @@ public static partial class ChallengeEndpoints
     {
         var oracle = await play.OracleAsync();
         var master = Convert.FromBase64String(t.Seed);
-        var table = new ManagerRules.Table(t.Home, t.Visitors, oracle);
         var era = ManagerRules.EraOf(t.Home, oracle);
-        var state = ManagedGame.Play(table.Setup(era, n => ManagerRules.SeedFor(master, n)), t.Calls);
+        var state = Replay(t, oracle, out var table);
         var now = DateTime.UtcNow;
         var ch = new Challenge(t.Code, g.Id, g.Nickname, null, null, ChallengeStatus.Open, now, now + Lifetime, ComputerId, null, null, null, VsCpu: true, CpuLevel: t.Level,
             Deco: Rules.InningDeco, Mode: Rules.Inning, Era: era, CreatorTeam: t.Team, CreatorTyped: t.Typed);
         if (state.Call is { } call)
-            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t), ManagerTokenLife), await CallOf(call, table, play), await LiveView(ch, state, t, table, play, "playing")));
+            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t with { Seen = SeenOf(state) }), ManagerTokenLife), await CallOf(call, table, play), await LiveView(ch, state, t, table, play, "playing")));
 
         var result = ManagerRules.Result(state, table, t.Home, t.Visitors, era, master);
         var stored = await store.GetAsync(t.Code);

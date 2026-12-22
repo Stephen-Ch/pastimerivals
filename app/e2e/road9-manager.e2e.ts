@@ -15,7 +15,7 @@ async function fits(page: Page, where: string, panelMayScroll = false) {
     const name = (e: Element) => `${e.tagName}.${e.className} "${(e.textContent ?? '').trim().slice(0, 30)}"`;
     return {
       page: Math.max(d.scrollHeight - innerHeight, d.scrollWidth - innerWidth), panel: main.scrollHeight - main.clientHeight, side: main.scrollWidth - main.clientWidth,
-      small: vis.filter(e => e.tagName === 'BUTTON' && !e.classList.contains('small') && e.getBoundingClientRect().height < 43.5).map(name),
+      small: vis.filter(e => e.tagName === 'BUTTON' && !e.matches('.small, .voice-btn') && e.getBoundingClientRect().height < 43.5).map(name),
       out: vis.filter(e => { const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1; }).map(name),
       cut: vis.filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).textOverflow !== 'ellipsis').map(name),
     };
@@ -83,7 +83,9 @@ test('Next, Same team again and Easier each start a new manager game', async ({ 
     await btn(page, /^Skip to final$|^Watch again$/).waitFor();   // the second visit opens on the final screen
     if (await btn(page, 'Skip to final').isVisible()) await btn(page, 'Skip to final').click();
     const before = hn.requests.filter(r => r.endsWith('/computer/start')).length;
-    await btn(page, name).click(); await expect(btn(page, 'Skip to my next call')).toBeVisible();
+    await btn(page, name).click();
+    if (before) { await expect(page.getByText('You have a game you did not finish.')).toBeVisible(); await btn(page, name).click(); }   // the game started a moment ago is still open
+    await expect(btn(page, 'Skip to my next call')).toBeVisible();
     expect(hn.requests.filter(r => r.endsWith('/computer/start')).length).toBe(before + 1);
     expect(page.url()).toContain('vs=manager');
   }

@@ -50,7 +50,7 @@
   .group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 2px 8px; }
   .mate { display: block; min-width: 0; padding: 0; } .mate .yr { display: none; }
   .mate .nm { display: block; font-size: .8rem; line-height: 1.3; overflow-wrap: anywhere; }
-  .mate .st { justify-content: flex-start; gap: 0 5px; font-size: .64rem; } .mate .st b { font-size: .82rem; }
+  .mate .st { justify-content: flex-start; gap: 0 4px; font-size: .6rem; } .mate .st b { font-size: .78rem; margin-right: -2px; }
   .rules { font-size: .74rem; margin: 0; }
   .roster { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 0 10px; font-size: .8rem; }
   .roster li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .roster .yr { display: none; } .roster .at { width: 3.6em; font-size: .74rem; }

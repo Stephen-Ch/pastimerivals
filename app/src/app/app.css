@@ -73,10 +73,6 @@ button.link.small { font-size: .82rem; min-height: 32px; padding: 2px 0; }
 .sheet h3 { font-size: .95rem; margin: 14px 0 0; }
 .how { line-height: 1.45; font-size: .92rem; }
 .table-wrap { overflow-x: auto; }
-/* Road to 9, 1D: all five columns fit a 320 px phone (long names wrap instead of pushing the last column off). */
-.sheet .table-wrap table { table-layout: fixed; }
-.sheet .table-wrap th, .sheet .table-wrap td { padding: 6px 4px; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.sheet .table-wrap th:first-child, .sheet .table-wrap td:first-child { width: 26%; }
 table { border-collapse: collapse; width: 100%; font-size: .85rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { color: var(--text-secondary); font-weight: 500; }

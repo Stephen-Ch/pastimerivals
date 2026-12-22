@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
@@ -293,6 +294,28 @@ public class ManagerApiTests
         await Ok(await other.PutAsJsonAsync("/api/me", new { nickname = "Slugger 4821" }));
         Assert.Equal(HttpStatusCode.Conflict, (await Call(other, Token(e), 0)).StatusCode);   // somebody else's game
         await Ok(await Call(c, Token(e), 0));
+    }
+
+    /// <summary>New stats or rules after a deploy can replay the watched part differently: the game ends with "over", never with changed plays or a stuck card.</summary>
+    [Fact]
+    public async Task A_game_whose_past_would_change_cannot_be_carried_on()
+    {
+        var c = await Browser(Factory(NewStore()));
+        var e = await Ok(await Start(c));
+        Assert.True(Hosts.TryGetValue(c, out var host));
+        var p = host!.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("PastimeRivals.ManagerGame.v1").ToTimeLimitedDataProtector();
+        string With(Func<System.Text.Json.Nodes.JsonNode, bool> change)
+        {
+            var n = System.Text.Json.Nodes.JsonNode.Parse(p.Unprotect(Token(e)))!;
+            Assert.True(change(n));
+            return p.Protect(n.ToJsonString(), TimeSpan.FromHours(1));
+        }
+        await Ok(await Call(c, With(_ => true), 0));   // the untouched token, sealed again, still plays
+        foreach (var t in new[] { With(n => { n["Seed"] = Convert.ToBase64String(new byte[ManagerRules.SeedBytes]); return true; }), With(n => { n["Calls"]!.AsArray().Add(99); return true; }) })
+        {
+            var r = await Call(c, t, 0);
+            Assert.Equal(HttpStatusCode.Conflict, r.StatusCode); Assert.Contains("over", await r.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]

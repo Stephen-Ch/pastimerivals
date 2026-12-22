@@ -59,15 +59,3 @@
 .team-edge { border-left: 4px solid transparent; padding-left: 6px; }
 .ll-next .tag { opacity: .8; }
 @media (max-width: 359px) { .ha, .ll-next .tag { display: none; } }
-
-/* Road to 9, 1A: the manager game. */
-.actions.ways { grid-template-columns: 1fr 1fr; }
-.actions.ways .big, .actions .wide { grid-column: 1 / -1; }
-.call-main { gap: 6px; }
-@media (max-height: 640px) { .scene-wrap > .result { padding: 10px 12px; } .scene-wrap > .result p { margin-top: 4px; margin-bottom: 0; } .scene-wrap > .result .call { font-size: 1.3rem; } }
-.call-main .error, .call-main .link { flex: none; }
-@media (orientation: landscape) and (max-height: 500px) {
-  .actions.ways { grid-template-columns: 1fr; }
-  .scene-wrap > .result { padding: 4px 12px; } .scene-wrap > .result p { margin-top: 1px; } .scene-wrap > .result .pbp-intro { display: none; } .scene-wrap > .result .half-card { padding: 1px 8px; } .scene-wrap > .result .call { font-size: 1.1rem; }
-  .game:has(pr-scoreboard) .call-main { grid-column: 1 / -1; }
-}

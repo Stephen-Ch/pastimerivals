@@ -51,6 +51,11 @@ describe('road to 9, 1D: "Bases loaded" once, "Another one" only after a first',
     expect(lineText(intro(ictx(true), null).batter)).not.toMatch(/bases loaded/i);
     expect(lineText(intro(ictx(false), null).batter)).toMatch(/bases loaded/i);
   });
+  it("a new reliever's first strikeout does not count the last pitcher's", () => {
+    const k = (pitcherId: string, outsBefore: number) => ab({ outcome: 'k', battingSide: 1, outsBefore, outsAfter: outsBefore + 1, pitcherId });
+    const t = (last: string) => said(ctx(k('b', 1), { pitcherHadK: false, halfPlays: [k(last, 0), k('b', 1)] }));
+    expect(t('a')).not.toBe(t('b')); expect(t('b')).toMatch(/deal/i); expect(t('a')).not.toMatch(/deal/i);
+  });
   it("a pitcher's first strikeout is not another one", () => {
     const k = ab({ outcome: 'k', battingSide: 1, outsBefore: 0, outsAfter: 1 });
     const texts = (hadK: boolean) => Array.from({ length: 40 }, (_, i) => said(ctx(k, { key: `z${i}`, pitcherHadK: hadK }))).join(' ');

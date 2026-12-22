@@ -65,7 +65,7 @@ export function parkLookForView(v: CView | null): ParkLook | null {
   selector: 'pr-challenge',
   imports: [CallCard, Draft, GamesList, DecidingPlay, PitchScene, Scoreboard, Feedback, HowSim, VoiceButton, ArtNoteSeen],
   templateUrl: './challenge.html',
-  styleUrls: ['./app.css', './challenge.css', './team-builder.css', './team-name.css'],
+  styleUrls: ['./app.css', './challenge.css', './team-builder.css', './team-name.css', './manager.css'],
 })
 export class ChallengeFlow {
   /** Challenge code from the URL, or null to start a new challenge. */
@@ -294,11 +294,16 @@ export class ChallengeFlow {
   /** This game was already going when the screen opened: offer a way out of it. */
   protected readonly resumed = signal(false);
   protected readonly unsaved = signal(false);
+  /** An unfinished game is kept on this device and a button would replace it: say so first; a second tap goes ahead. */
+  protected readonly openGame = signal(false);
+  private askedAboutOpen() { if (this.openGame() || !loadGame()?.token) { this.openGame.set(false); return true; } this.openGame.set(true); return false; }
+  /** The player left this screen: a reply that still arrives is kept, and the address is left alone. */
+  private gone = false;
 
   /** The draft, or the game left open on this device. */
   protected startManager(push = true) {
     if (push) pushEntry('challenge', '/c/new?vs=manager');
-    this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false);
+    this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false); this.openGame.set(false);
     this.mode.set('cpu'); this.gameMode.set('inning');
     const kept = loadGame();
     if (kept) {
@@ -351,6 +356,8 @@ export class ChallengeFlow {
   }
 
   private takeReply(r: ManagerReply) {
+    keepGame(r.saved ? null : { token: r.token, call: r.call, view: r.view, revealed: this.revealed() });
+    if (this.gone) { if (r.saved) { if (r.key) saveKey(r.view.code, r.key); setWatched(r.view.code, this.revealed()); } return; }
     this.managerToken = r.token; this.managerCall.set(r.call); this.view.set(r.view);
     if (r.call) return;
     if (!r.saved) { this.unsaved.set(true); return; }
@@ -359,7 +366,6 @@ export class ChallengeFlow {
     if (r.key) saveKey(code, r.key);
     this.current.set(code); setWatched(code, this.revealed());
     this.shareLink.set(links(location.origin, code, null).share); this.privateLink.set(null);
-    keepGame(null);
     try { history.replaceState(history.state, '', `/c/${code}`); } catch { /* fine */ }
   }
 
@@ -407,11 +413,11 @@ export class ChallengeFlow {
       this.fbChecked = code;
       this.askFeedback.set(untracked(() => feedbackDue(code, 2)));   // plan 76 A: feedbackDue reads the art note's seen signal
     });
-    effect(() => { this.step(); this.slotIndex(); this.editRank(); setTimeout(() => this.title()?.nativeElement.focus({ preventScroll: true }), 0); });
+    effect(() => { this.step(); this.slotIndex(); this.editRank(); this.cardShown(); setTimeout(() => this.title()?.nativeElement.focus({ preventScroll: true }), 0); });
     // Plan 50: the voice. Leaving the game screens stops everything; each game loads all its intros; the next-batter panel
     // speaks its intro once (after a tap this visit) and starts loading that at-bat's clips.
     voice.stopAll();
-    inject(DestroyRef).onDestroy(() => voice.stopAll());
+    inject(DestroyRef).onDestroy(() => { this.gone = true; voice.stopAll(); });
     effect(() => { const st = this.step(); if (st !== 'play' && st !== 'final') untracked(() => voice.stopAll()); });
     effect(() => {
       const g = this.game(), on = voiceOn();
@@ -479,7 +485,7 @@ export class ChallengeFlow {
 
   /** Plan 27: a new game straight at the pitcher pick (from Home, "Start your own", or "Play the computer while you wait"). */
   protected startFresh(vs: 'cpu' | 'friend', push = true) {
-    this.managerCall.set(null); this.managerToken = null;
+    this.managerCall.set(null); this.managerToken = null; this.resumed.set(false);
     if (push) { pushEntry('challenge', `/c/new?vs=${vs}`); }
     this.current.set(null); this.view.set(null); this.error.set(null); this.note.set(null);
     this.mode.set(vs === 'cpu' ? 'cpu' : 'create');
@@ -497,7 +503,7 @@ export class ChallengeFlow {
   private clearPlay() {
     voice.stop(); this.pitchToken++; this.spokenIntro = -1; this.spokenRecap = -1;
     this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastCall.set(null); this.lastPlay.set(null);
-    this.changeNote.set(null); this.since.set(''); this.cardOpen.set(false);
+    this.changeNote.set(null); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
   }
 
   protected async open(code: string) {
@@ -865,6 +871,7 @@ export class ChallengeFlow {
     const picks = this.view()?.yourPicks;
     if (!picks) return;
     level = Math.min(4, Math.max(1, level));
+    if (this.managed() && !this.askedAboutOpen()) return;
     if (level !== this.gameLevel()) saveLevel(level);
     if (this.managed()) { pushEntry('challenge', '/c/new?vs=manager'); await this.playManager(picks, level, this.view()?.creatorTeam ?? undefined); return; }
     this.busy.set(true); this.error.set(null);
@@ -875,7 +882,7 @@ export class ChallengeFlow {
   }
 
   /** New team at this game's level. */
-  protected newTeamSameLevel() { saveLevel(this.gameLevel()); if (this.managed()) this.startManager(); else this.startPicking('cpu'); }
+  protected newTeamSameLevel() { saveLevel(this.gameLevel()); if (this.managed()) { if (this.askedAboutOpen()) this.newManagerGame(); } else this.startPicking('cpu'); }
 
   // ---- Sharing ----
   protected async shareChallenge() {
@@ -1087,7 +1094,7 @@ export class ChallengeFlow {
   private recapAb(a: CAtBat): RecapAb {
     return { outcome: a.outcome, battingSide: a.battingSide, inning: a.inning ?? 1, outsBefore: a.outsBefore ?? 0, outsAfter: a.outsAfter ?? 0,
       basesBefore: a.basesBefore ?? [null, null, null], basesAfter: a.basesAfter ?? [null, null, null], scored: a.scored ?? [], runnersOut: a.runnersOut ?? [],
-      doublePlay: !!a.doublePlay, batterId: a.batter.id };
+      doublePlay: !!a.doublePlay, batterId: a.batter.id, pitcherId: a.pitcher.id };
   }
 
   /** After-play recap for the play just shown (inning games); replaces the written base line while the announcer is on. */

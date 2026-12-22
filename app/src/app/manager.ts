@@ -45,7 +45,7 @@ export function callText(c: ManagerCall): { title: string; ask: string; next: st
 /** What a change costs: who is left, and how much game there is to need them. */
 export function callCost(c: ManagerCall): string {
   const left = plural(c.options.length, c.kind === 'bat' ? 'bench bat' : 'reliever', c.kind === 'bat' ? 'bench bats' : 'relievers');
-  return `${left} left, ${c.inningsLeft > 0 ? `${plural(c.inningsLeft, 'inning', 'innings')} to go` : 'last inning'}. No re-entry.`;
+  return `${left} left, ${c.inningsLeft > 0 ? `${plural(c.inningsLeft, 'inning', 'innings')} to go` : c.inning > 3 ? 'extra innings' : 'last inning'}. No re-entry.`;
 }
 
 /** "Jason Motte comes in to pitch for Pascual Perez." Null when nothing changed. */

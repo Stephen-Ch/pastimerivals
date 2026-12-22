@@ -150,7 +150,7 @@
         <div class="actions three">
           <button class="primary big" type="button" (click)="throwPitch()" [disabled]="busy()">{{ artWaiting() ? 'Loading art' : 'Pitch again' }}</button>
           <button type="button" (click)="share()">Share</button>
-          @if (firstResult()) { <button type="button" (click)="openChallenge('manager')">Manage a game ›</button> }
+          @if (firstResult()) { <button type="button" (click)="openChallenge('manager')">Play a game ›</button> }
           @else { <button type="button" (click)="goBack()">New matchup</button> }
         </div>
       }
