@@ -10,7 +10,7 @@ public sealed record FeedbackIn(string? Vote, string? Where, int? Level, string?
 public sealed record FeedbackReasonsIn(string[]? Reasons);
 /// <summary>Mode (plan 38): "classic" or "inning"; old apps send none, which means classic.</summary>
 /// <summary>Team (plan 79): a list name, a stored name on a rematch, or (79-A1, when switched on) a typed name. None = the server draws one.</summary>
-public sealed record PicksIn(List<SlotIn> Picks, string? Nickname, string? Turnstile, int? Level = null, int? Deco = null, string? Mode = null, string? Team = null);
+public sealed record PicksIn(List<SlotIn> Picks, string? Nickname, string? Turnstile, int? Level = null, int? Deco = null, string? Mode = null, string? Team = null, string? Day = null);
 public sealed record NicknameIn(string Nickname);
 public sealed record TeamIn(string? Team);
 public sealed record ReportIn(int Side);
@@ -106,11 +106,11 @@ public static partial class ChallengeEndpoints
         });
 
         // Reading never creates a guest; it hands out the anti-forgery token the app sends back on every change.
-        api.MapGet("/me", async (HttpContext ctx, IChallengeStore store, IAntiforgery af, IConfiguration cfg) =>
+        api.MapGet("/me", async (HttpContext ctx, IChallengeStore store, IAntiforgery af, IConfiguration cfg, TimeProvider clock) =>
         {
             IssueXsrf(ctx, af);
             var g = await CurrentGuest(ctx, store);
-            return Results.Ok(new { nickname = g?.Nickname, choices = Identity.NicknameChoices(), teams = TeamNames.Suggest(4), typedNames = TypedNamesOn(cfg) });
+            return Results.Ok(new { day = DailyGame.DayOf(clock.GetUtcNow()), nickname = g?.Nickname, choices = Identity.NicknameChoices(), teams = TeamNames.Suggest(4), typedNames = TypedNamesOn(cfg) });
         });
 
         var write = api.MapGroup("").AddEndpointFilter(async (ic, next) =>

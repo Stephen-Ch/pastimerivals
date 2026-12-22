@@ -12,14 +12,14 @@ public sealed record CallIn(string? Token, int Answer);
 /// <summary>A draft card: the player, his season's stat line and position.</summary>
 public sealed record DraftPlayerOut(string Id, int Year, string Name, string Bats, string Throws, string Line, string Pos, string Bio);
 public sealed record DraftOut(IReadOnlyList<DraftPlayerOut> Starters, IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Bats, IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Benches,
-    IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Bullpens);
+    IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Bullpens, string? Day = null);
 
 /// <summary>One choice on a call card with real odds: against the pitcher (a bat), or averaged over the next hitters (a pitcher).</summary>
 public sealed record CallChoiceOut(int Slot, PlayerOut Player, double OnBase, double Hr, double K);
 public sealed record CallOut(int Number, string Kind, int BeforePlay, int Inning, int Outs, string?[] Bases, int[] Totals, PlayerOut Pitcher, IReadOnlyList<PlayerOut> Next,
     CallChoiceOut Keep, IReadOnlyList<CallChoiceOut> Options, int InningsLeft);
 /// <summary>The game up to the open question (Token and Call set), or the finished game (both null). Saved is false when the daily limit refused the save.</summary>
-public sealed record ManagerOut(string? Token, CallOut? Call, ChallengeView View, string? Key = null, bool Saved = false);
+public sealed record ManagerOut(string? Token, CallOut? Call, ChallengeView View, string? Key = null, bool Saved = false, string? Day = null);
 
 public static partial class ChallengeEndpoints
 {
@@ -27,7 +27,7 @@ public static partial class ChallengeEndpoints
     /// A manager game being played. It lives only in the player's browser, encrypted with the app's keys, so nothing is stored for a game
     /// nobody finishes. Every request plays the game again from the first pitch with the answers so far.
     /// </summary>
-    private sealed record ManagerToken(string Code, Guid Guest, string Seed, int Level, List<PickRef> Home, List<PickRef> Visitors, List<int> Calls, string? Team, bool Typed, string? Seen = null);
+    private sealed record ManagerToken(string Code, Guid Guest, string Seed, int Level, List<PickRef> Home, List<PickRef> Visitors, List<int> Calls, string? Team, bool Typed, string? Seen = null, string? Day = null);
 
     /// <summary>What the player has watched so far. If new stats or rules would replay it differently, the game cannot be carried on.</summary>
     private static string SeenOf(ManagedState s) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(s.Plays)));
@@ -44,9 +44,11 @@ public static partial class ChallengeEndpoints
 
     private static void MapManager(RouteGroupBuilder api, RouteGroupBuilder write)
     {
-        api.MapGet("/challenges/draft", async (PlayService play) =>
+        api.MapGet("/challenges/draft", async (bool? daily, PlayService play, IConfiguration cfg, TimeProvider clock) =>
         {
-            if (ManagerRules.Draft(await play.OracleAsync(), Rnd) is not { } d) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
+            var day = daily == true ? DailyGame.DayOf(clock.GetUtcNow()) : null;
+            var oracle = await play.OracleAsync();
+            if ((day is null ? ManagerRules.Draft(oracle, Rnd) : DailyGame.Offers(oracle, Salt(cfg), day)) is not { } d) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
             async Task<IReadOnlyList<DraftPlayerOut>> Cards(IReadOnlyList<PickRef> refs, bool pit)
             {
                 var list = new List<DraftPlayerOut>();
@@ -64,11 +66,12 @@ public static partial class ChallengeEndpoints
                 foreach (var x in g) list.Add(await Cards(x, pit));
                 return list;
             }
-            return Results.Ok(new DraftOut(await Cards(d.Starters, true), await Groups(d.Bats, false), await Groups(d.Benches, false), await Groups(d.Bullpens, true)));
+            return Results.Ok(new DraftOut(await Cards(d.Starters, true), await Groups(d.Bats, false), await Groups(d.Benches, false), await Groups(d.Bullpens, true), day));
         });
 
-        write.MapPost("/challenges/computer/start", async (PicksIn body, HttpContext ctx, IChallengeStore store, PlayService play, IConfiguration cfg, IDataProtectionProvider dp, MissCounter misses) =>
+        write.MapPost("/challenges/computer/start", async (PicksIn body, HttpContext ctx, IChallengeStore store, PlayService play, IConfiguration cfg, IDataProtectionProvider dp, MissCounter misses, TimeProvider clock) =>
         {
+            if (body.Day is not null && !DailyGame.Open(body.Day, clock.GetUtcNow())) return Results.BadRequest(new { error = "That day's game is over." });
             var current = await CurrentGuest(ctx, store);
             var (team, typed, teamErr) = await TeamFor(body.Team, null, null, current, store, cfg);
             if (teamErr is not null) return teamErr;
@@ -78,18 +81,20 @@ public static partial class ChallengeEndpoints
             foreach (var s in slots)
                 if (!await play.SeasonExistsAsync(s.Choices[0].Id, s.Choices[0].Year, ManagerRules.IsPitcherSlot(s.Slot)))
                     return Results.BadRequest(new { error = $"No {(ManagerRules.IsPitcherSlot(s.Slot) ? "pitching" : "batting")} season for {s.Choices[0].Id} in {s.Choices[0].Year}." });
+            var home = slots.OrderBy(s => s.Slot).Select(s => s.Choices[0]).ToList();
+            var oracle = await play.OracleAsync();
+            var offers = body.Day is null ? null : DailyGame.Offers(oracle, Salt(cfg), body.Day);
+            if (offers is not null && !DailyGame.Offered(offers, home)) return Results.Conflict(new { error = "daily_changed" });   // new stats since the draft, or a made-up team
             if (body.Nickname is not null && !Identity.IsGeneratedNickname(body.Nickname)) return Results.BadRequest(new { error = "Pick one of the suggested names." });
             if (await CpuLimitReached(ctx, store, cfg, current)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             var g = current ?? await NewGuest(ctx, store, body.Nickname ?? Identity.NewNickname(), cfg);
             if (g is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             if (body.Nickname is not null && body.Nickname != g.Nickname) { await store.SetNicknameAsync(g.Id, body.Nickname); g = g with { Nickname = body.Nickname }; }
 
-            var level = Math.Clamp(body.Level ?? Rules.MinLevel, Rules.MinLevel, Rules.MaxLevel);
-            var home = slots.OrderBy(s => s.Slot).Select(s => s.Choices[0]).ToList();
-            var oracle = await play.OracleAsync();
-            if (ManagerRules.DrawComputer(oracle, level, home.Select(p => p.Id), Rnd) is not { } cpu) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
-            var seed = Convert.ToBase64String(RandomNumberGenerator.GetBytes(ManagerRules.SeedBytes));
-            return await PlayOn(new ManagerToken(Identity.NewCode(), g.Id, seed, level, home, cpu.ToList(), new(), team, typed), g, ctx, store, play, cfg, dp, misses);
+            var level = body.Day is null ? Math.Clamp(body.Level ?? Rules.MinLevel, Rules.MinLevel, Rules.MaxLevel) : DailyGame.Level;
+            if ((offers is null ? ManagerRules.DrawComputer(oracle, level, home.Select(p => p.Id), Rnd) : DailyGame.Opponent(oracle, offers, Salt(cfg), body.Day!)) is not { } cpu) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
+            var seed = Convert.ToBase64String(body.Day is null ? RandomNumberGenerator.GetBytes(ManagerRules.SeedBytes) : DailyGame.Seed(Salt(cfg), body.Day));
+            return await PlayOn(new ManagerToken(Identity.NewCode(), g.Id, seed, level, home, cpu.ToList(), new(), team, typed, Day: body.Day), g, ctx, store, play, cfg, dp, misses);
         });
 
         write.MapPost("/challenges/computer/call", async (CallIn body, HttpContext ctx, IChallengeStore store, PlayService play, IConfiguration cfg, IDataProtectionProvider dp, MissCounter misses) =>
@@ -125,13 +130,13 @@ public static partial class ChallengeEndpoints
         var ch = new Challenge(t.Code, g.Id, g.Nickname, null, null, ChallengeStatus.Open, now, now + Lifetime, ComputerId, null, null, null, VsCpu: true, CpuLevel: t.Level,
             Deco: Rules.InningDeco, Mode: Rules.Inning, Era: era, CreatorTeam: t.Team, CreatorTyped: t.Typed);
         if (state.Call is { } call)
-            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t with { Seen = SeenOf(state) }), ManagerTokenLife), await CallOf(call, table, play), await LiveView(ch, state, t, table, play, "playing")));
+            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t with { Seen = SeenOf(state) }), ManagerTokenLife), await CallOf(call, table, play), await LiveView(ch, state, t, table, play, "playing"), Day: t.Day));
 
         var result = ManagerRules.Result(state, table, t.Home, t.Visitors, era, master);
         var stored = await store.GetAsync(t.Code);
         if (stored is null)
         {
-            if (await CpuLimitReached(ctx, store, cfg, g)) return Results.Ok(new ManagerOut(null, null, await LiveView(ch, state, t, table, play, "resolved")));
+            if (await CpuLimitReached(ctx, store, cfg, g)) return Results.Ok(new ManagerOut(null, null, await LiveView(ch, state, t, table, play, "resolved"), Day: t.Day));
             var key = Identity.NewToken();
             try
             {
@@ -155,7 +160,7 @@ public static partial class ChallengeEndpoints
                 Identity.Hash(Identity.NewToken()), DateTime.UtcNow, _ => result);
             if (await store.GetAsync(t.Code) is not { Status: ChallengeStatus.Resolved } done) return Results.Problem("Could not save the game. Try again.", statusCode: 500);
             try { await store.PurgeCpuGamesAsync(DateTime.UtcNow.AddDays(-30)); } catch { /* retention is best effort */ }
-            return Results.Ok(new ManagerOut(null, null, await ViewFor(done, ctx, store, play, misses, asGuest: g), key, Saved: true));
+            return Results.Ok(new ManagerOut(null, null, await ViewFor(done, ctx, store, play, misses, asGuest: g), key, Saved: true, Day: t.Day));
         }
     }
 

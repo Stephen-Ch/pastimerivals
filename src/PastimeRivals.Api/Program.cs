@@ -14,6 +14,7 @@ if (!string.IsNullOrEmpty(builder.Configuration["Stats:CsvDir"]))
 else
     builder.Services.AddSingleton<IStatsSource, SqlStatsSource>();
 builder.Services.AddSingleton<IEventSink, SqlEventSink>();
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<PlayService>();
 
@@ -137,11 +138,12 @@ app.MapGet("/c/{code}", async (string code, HttpContext ctx, IChallengeStore sto
     Challenge? found = null;
     if (Identity.CodePattern().IsMatch(code)) { try { found = await store.GetAsync(code); } catch { /* preview text only */ } }
     var status = found?.Status;
+    var daily = found is null && ctx.Request.Query["vs"] == "daily";   // road to 9, 2A
     // Plan 79: the creator's team name is the first thing a friend sees in a chat app. Every name is HTML-encoded.
     var title = status == ChallengeStatus.Resolved ? "Your game is ready"
         : found?.CreatorTeam is { } team ? System.Text.Encodings.Web.HtmlEncoder.Default.Encode($"The {team} challenged you on Pastime Rivals")
-        : "You've been challenged on Pastime Rivals";
-    var desc = status == ChallengeStatus.Resolved ? "Watch the game on Pastime Rivals." : "Pick a pitcher and a batting order from all of baseball history. Can you beat my team?";
+        : daily ? "Today's game on Pastime Rivals" : "You've been challenged on Pastime Rivals";
+    var desc = status == ChallengeStatus.Resolved ? "Watch the game on Pastime Rivals." : daily ? "Same players and same opponent for everyone. Draft your team and make the calls." : "Pick a pitcher and a batting order from all of baseball history. Can you beat my team?";
     var meta = $"<meta property=\"og:title\" content=\"{title}\"><meta property=\"og:description\" content=\"{desc}\">"
         + "<meta property=\"og:image\" content=\"https://pastimerivals.com/og/pr-share-v1.png\"><meta property=\"og:image:width\" content=\"1200\">"
         + "<meta property=\"og:image:height\" content=\"630\"><meta property=\"og:type\" content=\"website\">"
