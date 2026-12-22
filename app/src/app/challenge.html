@@ -34,7 +34,7 @@
         <h1 #stepTitle tabindex="-1" class="call">Challenge a friend</h1>
         <p class="how">Make your team, then send the link. Your friend makes theirs, and you both watch the same game.</p>
         <div class="kinds">
-          <button type="button" class="kind best" (click)="draftFriend('create')"><span class="three" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span><strong>Draft a team, 3 innings</strong><span>Eleven quick picks, each one of three cards. You choose who pitches each inning.</span></button>
+          <button type="button" class="kind best" (click)="draftFriend('create')"><span class="strip" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span><strong>Draft a team, 3 innings</strong><span>Eleven quick picks, each one of three cards. You choose who pitches each inning.</span></button>
           <button type="button" class="kind" (click)="startFresh('friend')"><strong>Pick anyone, 1 inning</strong><span>Any player from any season, picked by name.</span></button>
         </div>
       </main>
@@ -73,7 +73,7 @@
       <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button></header>
       <main class="flex">
         <h1 #stepTitle tabindex="-1" class="call">{{ sideLabel(0) }} challenged you</h1>
-        @if (view()?.drafted) { <span class="three" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span> }
+        @if (view()?.drafted) { <span class="strip" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span> }
         @if (canReport(0)) { <button type="button" class="link small report" (click)="reportName(0)">Report name</button> }
         @if (reportNote()) { <p class="note" role="status">{{ reportNote() }}</p> }
         @if (view()?.drafted) {

@@ -5,8 +5,8 @@
 .nb { white-space: nowrap; }
 .dp-line { margin: 2px 0 0; font-size: .95rem; line-height: 1.25; }
 @media (orientation: landscape) and (max-height: 500px) {
-  .dp { padding: 3px 8px; margin: 2px 0 4px; }
-  .dp-word { font-size: 1.15rem; }
-  .dp-line { font-size: .85rem; }
+  .dp { padding: 2px 8px; margin: 0 0 3px; }
+  .dp-word { font-size: 1rem; }
+  .dp-line { margin: 0; font-size: .8rem; line-height: 1.15; }
 }
 @media (min-width: 700px) and (min-height: 501px) { .dp { padding: 14px; } .dp-word { font-size: 2.2rem; } .dp-line { font-size: 1.15rem; } }

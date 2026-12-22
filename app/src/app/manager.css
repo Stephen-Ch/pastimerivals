@@ -18,15 +18,15 @@
 /* Road to 9, 3A and 3B: friend games. */
 .kinds { display: grid; gap: 12px; }
 .kind { display: grid; align-content: start; gap: 4px; padding: 14px; text-align: left; background: var(--surface-1); } .kind strong { font-size: 1.15rem; } .kind span { font-size: .92rem; color: var(--text-secondary); }
-.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .three pr-face { width: 100%; height: clamp(48px, 20vh, 240px); border-radius: 8px; }
+.strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .strip pr-face { width: 100%; height: clamp(48px, 20vh, 240px); border-radius: 8px; }
 .kind.best { border: 2px solid var(--accent); }
 .part { white-space: nowrap; }
 .series { margin: 0; font-weight: 600; color: var(--accent-text); }
 .team.two { grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: .85rem; }
 @media (orientation: portrait) and (max-height: 640px) {
   .actions.three:has(> button:nth-of-type(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .actions.three:has(> button:nth-of-type(3)) button { padding: 4px; font-size: .85rem; line-height: 1.15; min-height: 52px; }
-  .kind .three pr-face { height: 84px; } .three:not(.kind .three) { display: none; }
-  .game:has(.fin) .call { font-size: 1.3rem; margin: 0; } .game:has(.fin) .flex { gap: 6px; } .team.two { font-size: .8rem; gap: 0 10px; }
+  .kind .strip pr-face { height: 66px; } .strip:not(.kind .strip) { display: none; }
+  .game:has(.fin) .call { font-size: 1.3rem; margin: 0; } .game:has(.fin) .flex { gap: 6px; } .team.two { font-size: .8rem; gap: 0 10px; } .game:has(.fin) .series { line-height: 1.1; }
 }
-@media (orientation: landscape) and (max-height: 500px) { .game:has(.fin) .call { font-size: 1.2rem; margin: 0; } .game:has(.fin) .pbp-result { margin: 0; font-size: .82rem; } .game:has(.fin) .flex { gap: 4px; } .three { display: none; }
+@media (orientation: landscape) and (max-height: 500px) { .game:has(.fin) .call { font-size: 1.2rem; margin: 0; } .game:has(.fin) .pbp-result { margin: 0; font-size: .82rem; } .game:has(.fin) .flex { gap: 3px; padding-top: 0; } .game:has(.fin) .series { font-size: .88rem; line-height: 1.1; } .strip { display: none; }
   .kinds { grid-template-columns: 1fr 1fr; } .game:has(.kinds) .flex { grid-column: 1 / -1; } .kind { padding: 8px 12px; } }
