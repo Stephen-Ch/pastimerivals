@@ -35,8 +35,9 @@ public sealed class ManagedGame
     /// <param name="Ids">Ids(side, roster number): the player id.</param>
     /// <param name="SeedFor">seed for plate appearance number n.</param>
     /// <param name="ReachOnError">reach-on-error share per batting side.</param>
+    /// <param name="PitcherFor">PitcherFor(side, inning): who starts that inning, when both sides set it before the game (friend games). Null: the starter stays until a call.</param>
     public sealed record Setup(Func<int, int, int, Rates> Rates, Func<int, int, string> Ids, bool RunnerOnSecondInExtras, Func<int, ulong> SeedFor, Func<int, double> ReachOnError,
-        int Innings = ScheduledInnings, int ExtraInnings = MaxExtraInnings, bool Managed = true);
+        int Innings = ScheduledInnings, int ExtraInnings = MaxExtraInnings, bool Managed = true, Func<int, int, int>? PitcherFor = null);
 
     /// <summary>What a plate appearance is worth to the batting side, in runs (linear weights).</summary>
     public static double RunValue(Rates r) => .32 * (r[Outcome.Bb] + r[Outcome.Hbp]) + .47 * r[Outcome.Single] + .77 * r[Outcome.Double] + 1.04 * r[Outcome.Triple] + 1.4 * r[Outcome.Hr]
@@ -98,6 +99,7 @@ public sealed class ManagedGame
         int outs = 0, runs = 0, asked = 0;
         var limit = side == 0 && last ? _totals[1] - _totals[0] + 1 : int.MaxValue;   // walk-off
         _line[side].Add(0);
+        if (_g.PitcherFor is { } plan) _pitcher[1 - side] = plan(1 - side, _inning);
         var justAsked = false;
         if (side == 1 && _g.Managed && _inning > 1 && _pen.Count > 0 && _asked.Count < MaxCalls)
         {

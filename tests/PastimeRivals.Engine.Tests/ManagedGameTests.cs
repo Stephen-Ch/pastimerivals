@@ -36,6 +36,25 @@ public class ManagedGameTests
     private static string Text(ManagedPlay p) => $"{p.Index}|{p.Inning}|{p.BattingSide}|{p.Spot}|{p.Batter}|{p.Pitcher}|{p.Seed}|{p.Runs}|{Text(p.Play)}";
     private static string Text(PlayResult p) => $"{p.Outcome}|{p.OutType}|{p.OutsBefore}>{p.OutsAfter}|{string.Join(",", p.BasesBefore)}>{string.Join(",", p.BasesAfter)}|{string.Join(",", p.Scored)}|{string.Join(",", p.RunnersOut)}|{p.DoublePlay}|{p.SacFly}";
 
+    [Fact]
+    public void A_pitching_plan_decides_who_pitches_each_inning_and_nothing_else()
+    {
+        int Plan(int side, int inning) => side == 0 ? inning % 2 * 13 : inning == 2 ? 14 : 0;
+        var extras = 0;
+        for (ulong m = 0; m < 500; m++)
+        {
+            // The same odds for every pitcher: then the plan may change names only.
+            var g = Game(m, managed: false, rates: (s, b, _) => R(s, b, 0));
+            var plain = ManagedGame.Play(g, Array.Empty<int>());
+            var planned = ManagedGame.Play(g with { PitcherFor = Plan }, Array.Empty<int>());
+            Assert.All(planned.Plays, p => Assert.Equal(Plan(1 - p.BattingSide, p.Inning), p.Pitcher));
+            Assert.Equal(plain.Plays.Select(p => Text(p with { Pitcher = 0 })), planned.Plays.Select(p => Text(p with { Pitcher = 0 })));
+            Assert.All(plain.Plays, p => Assert.Equal(0, p.Pitcher));
+            if (planned.Innings > 3) extras++;
+        }
+        Assert.True(extras > 20);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

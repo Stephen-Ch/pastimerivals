@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Antiforgery;
 using PastimeRivals.Api.Stats;
 using PastimeRivals.Engine;
@@ -10,7 +11,7 @@ public sealed record FeedbackIn(string? Vote, string? Where, int? Level, string?
 public sealed record FeedbackReasonsIn(string[]? Reasons);
 /// <summary>Mode (plan 38): "classic" or "inning"; old apps send none, which means classic.</summary>
 /// <summary>Team (plan 79): a list name, a stored name on a rematch, or (79-A1, when switched on) a typed name. None = the server draws one.</summary>
-public sealed record PicksIn(List<SlotIn> Picks, string? Nickname, string? Turnstile, int? Level = null, int? Deco = null, string? Mode = null, string? Team = null, string? Day = null);
+public sealed record PicksIn(List<SlotIn> Picks, string? Nickname, string? Turnstile, int? Level = null, int? Deco = null, string? Mode = null, string? Team = null, string? Day = null, List<int>? Plan = null);
 public sealed record NicknameIn(string Nickname);
 public sealed record TeamIn(string? Team);
 public sealed record ReportIn(int Side);
@@ -32,7 +33,12 @@ public sealed record ChallengeView(string Code, string Status, string You, strin
     bool CanClaim, string? RematchOf, IReadOnlyList<SlotOut>? YourPicks, GameOut? Game, bool VsCpu = false, int CpuLevel = 1, int Deco = 1,
     string Mode = Rules.Classic, EraOut? Era = null,
     string? CreatorTeam = null, string? OpponentTeam = null, string? CreatorShort = null, string? OpponentShort = null, bool CreatorTyped = false, bool OpponentTyped = false,
-    IReadOnlyList<string>? TeamChoices = null);
+    IReadOnlyList<string>? TeamChoices = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Drafted = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? YourPlan = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LastTeamOut? LastTeam = null);
+/// <summary>Road to 9, 3B: the invited friend's own drafted team from the game before this rematch.</summary>
+public sealed record LastTeamOut(IReadOnlyList<SlotOut> Picks, IReadOnlyList<int> Plan);
 public sealed record CreatedOut(string Code, string Key);
 
 public static partial class ChallengeEndpoints
@@ -141,8 +147,11 @@ public static partial class ChallengeEndpoints
             // Plan 69: friend games and computer games are taken apart, so a night of computer play cannot push friend games off the list.
             var now = DateTime.UtcNow;
             var list = await store.MineAsync(g.Id, MineFriendGames, MineCpuGames, now);
+            // Road to 9, 3B: the same number = the same other player, within this reply only. Never an id, and never a score: the app may not have shown it yet.
+            var rivals = list.Where(s => !s.VsCpu && s.RivalId is not null).Select(s => s.RivalId!.Value).Distinct().ToList();
             return Results.Ok(list.Select(s => new
             {
+                rival = s.VsCpu || s.RivalId is not { } r ? (int?)null : rivals.IndexOf(r),
                 s.Code, you = s.Side == 0 ? "creator" : "opponent", s.CreatorName, s.OpponentName, s.CreatedUtc, s.VsCpu, s.Mode,
                 status = s.Status == ChallengeStatus.Open && s.OpponentName is null && s.ExpiresUtc <= now ? "expired" : s.Status.ToString().ToLowerInvariant(),
                 stage = GameStage.Of(s, now), rematchSent = s.RematchMade, s.CreatorTeam, s.OpponentTeam,
@@ -305,9 +314,9 @@ public static partial class ChallengeEndpoints
             var retry = current0 is not null && before.OpponentId == current0.Id;
             if (teamErr is not null && !retry) return teamErr;
             // Plan 38: an app that does not know this game's mode (an old app on an inning link) is told to refresh.
-            if (ModeOf(body) != before.Mode) return Results.Conflict(new { error = "update" });
+            if (ModeOf(body) != ModeWord(before)) return Results.Conflict(new { error = "update" });
             if (!await ts.PassesAsync(body.Turnstile, ctx)) return Results.BadRequest(new { error = "Bot check failed. Try again." });
-            if (await CheckPicks(body.Picks, play, before.Era) is { } err) return Results.BadRequest(err);
+            if (await CheckBody(body, play, before.Era) is { } err) return Results.BadRequest(err);
             if (body.Nickname is not null && !Identity.IsGeneratedNickname(body.Nickname)) return Results.BadRequest(new { error = "Pick one of the suggested names." });
 
             var current = await CurrentGuest(ctx, store);
@@ -329,7 +338,8 @@ public static partial class ChallengeEndpoints
             // are named, and only once, so the challenger's team cannot be found by trial and error.
             var creatorFirsts = (await store.PicksAsync(code)).Where(p => p.Side == 0 && p.Rank == 0).Select(p => p.PlayerId).ToHashSet();
             // Plan 38: an inning team has 10 slots; the notice names at most 3 (classic is unchanged: at most 4 slots).
-            var clashes = body.Picks.Where(p => creatorFirsts.Contains(p.Choices[0].Id)).Take(before.Mode == Rules.Inning ? 3 : int.MaxValue).ToList();
+            // Road to 9, 3A: a drafted team has no backups to choose; its cards never hold the challenger's players, and a rare clash is swapped at play.
+            var clashes = before.Drafted ? new List<SlotIn>() : body.Picks.Where(p => creatorFirsts.Contains(p.Choices[0].Id)).Take(before.Mode == Rules.Inning ? 3 : int.MaxValue).ToList();
             if (clashes.Count > 0 && await store.TryUseClashCheckAsync(code))
             {
                 var named = new List<object>();
@@ -343,7 +353,7 @@ public static partial class ChallengeEndpoints
             var key = Identity.NewToken();
             var oracle = await play.OracleAsync();
             oracle.Top50(true); oracle.Top50(false); oracle.Warm(); // build the fallback pools and pitcher batting before the claim transaction starts
-            var outcome = await store.LockAndResolveAsync(code, g.Id, g.Nickname, ToStored(body.Picks, side: 1), Identity.Hash(key), DateTime.UtcNow,
+            var outcome = await store.LockAndResolveAsync(code, g.Id, g.Nickname, ToStored(body, side: 1), Identity.Hash(key), DateTime.UtcNow,
                 all => PlayGame(before, all, PlayService.NewSeed(), oracle), team, typed);
             switch (outcome)
             {
@@ -365,7 +375,7 @@ public static partial class ChallengeEndpoints
         {
             var (team, typed, teamErr) = await TeamFor(body.Team, null, null, await CurrentGuest(ctx, store), store, cfg);
             if (teamErr is not null) return teamErr;
-            if (ModeOf(body) is not { } mode) return Results.BadRequest(new { error = "Unknown game mode." });
+            if (ModeOf(body) is not { } mode || mode == FriendDraft.Word) return Results.BadRequest(new { error = "Unknown game mode." });
             var oracle0 = await play.OracleAsync();
             var era = mode == Rules.Inning ? EraOfBody(body, oracle0) : null;
             if (mode == Rules.Inning && era is null) return Results.BadRequest(new { error = "Pick 1 pitcher and 8 or 9 batters." });
@@ -399,7 +409,7 @@ public static partial class ChallengeEndpoints
             // Reserved for the computer, so nobody else can ever claim it.
             var ch = new Challenge(code, g.Id, g.Nickname, null, null, ChallengeStatus.Open, now, now + Lifetime, ComputerId, null, null, null, VsCpu: true, CpuLevel: level,
                 Deco: DecoOf(body, mode), Mode: mode, Era: era, CreatorTeam: team, CreatorTyped: typed);
-            await store.CreateChallengeAsync(ch, ToStored(body.Picks, side: 0), Identity.Hash(key), ipHash);
+            await store.CreateChallengeAsync(ch, ToStored(body, side: 0), Identity.Hash(key), ipHash);
             var outcome = await store.LockAndResolveAsync(code, ComputerId, ComputerName, cpu, Identity.Hash(Identity.NewToken()), now,
                 all => PlayGame(ch, all, PlayService.NewSeed(), oracle));
             if (outcome != LockOutcome.Locked) return Results.Problem("Could not start the game. Try again.", statusCode: 500);
@@ -421,7 +431,7 @@ public static partial class ChallengeEndpoints
             }
             if (await store.RematchExistsAsync(code, g.Id)) return Results.Conflict(new { error = "already" });
             // Plan 38: a rematch keeps the game's mode (its era is worked out again from the new home side's picks).
-            if (ModeOf(body) != ch.Mode) return Results.Conflict(new { error = "update" });
+            if (ModeOf(body) != ModeWord(ch)) return Results.Conflict(new { error = "update" });
             var other = g.Id == ch.CreatorId ? ch.OpponentId : ch.CreatorId;
             return await Create(body, ctx, store, play, ts, cfg, rematchOf: (code, other), trusted: StoredTeamOf(ch, g.Id));
         });
@@ -494,11 +504,13 @@ public static partial class ChallengeEndpoints
         await store.SetTeamAsync(ch.Code, side, TeamNames.Suggest(1, side == 0 ? ch.OpponentTeam : ch.CreatorTeam)[0], typed: false);
 
     /// <summary>Plan 32A: decoration version the creating app used (count and call text). Old apps send none = 1.</summary>
-    internal static int DecoOf(PicksIn body, string mode = Rules.Classic) =>
+    internal static int DecoOf(PicksIn body, string mode = Rules.Classic) => mode == FriendDraft.Word ? FriendDraft.Deco :
         mode == Rules.Inning ? Rules.InningDeco : body.Deco is { } d && d >= 1 && d <= 9 ? d : 1;
 
     /// <summary>Plan 38: "classic" when the app sends no mode (old apps), null when the mode is unknown.</summary>
-    internal static string? ModeOf(PicksIn body) => body.Mode switch { null or Rules.Classic => Rules.Classic, Rules.Inning => Rules.Inning, _ => null };
+    internal static string? ModeOf(PicksIn body) => body.Mode switch { null or Rules.Classic => Rules.Classic, Rules.Inning => Rules.Inning, FriendDraft.Word => FriendDraft.Word, _ => null };
+    /// <summary>Road to 9, 3A: what an app must send to play this game. An app that does not know the word is told to refresh.</summary>
+    private static string ModeWord(Challenge ch) => ch.Drafted ? FriendDraft.Word : ch.Mode;
 
     /// <summary>Plan 38: era rules from a home side's first choices as sent (null when the picks are too broken to read).</summary>
     private static EraRules? EraOfBody(PicksIn body, IMatchupOracle oracle)
@@ -507,7 +519,7 @@ public static partial class ChallengeEndpoints
         return Rules.EraFrom(body.Picks.Select(p => new SlotPick(p.Slot, new[] { new PickRef(p.Choices[0].Id, p.Choices[0].Year) })).ToList(), oracle);
     }
 
-    private static GameResult PlayGame(Challenge ch, IReadOnlyList<StoredPick> all, ulong seed, IMatchupOracle oracle) =>
+    private static GameResult PlayGame(Challenge ch, IReadOnlyList<StoredPick> all, ulong seed, IMatchupOracle oracle) => ch.Drafted ? FriendDraft.Play(all, seed, oracle, ch.Era!) :
         ch.Mode == Rules.Inning
             ? Rules.PlayInning(new[] { ToSlots(all, 0), ToSlots(all, 1) }, seed, oracle, ch.Era!)
             : Rules.Play(new[] { ToSlots(all, 0), ToSlots(all, 1) }, seed, oracle);
@@ -614,9 +626,11 @@ public static partial class ChallengeEndpoints
         if (teamErr is not null) return teamErr;
         if (!await ts.PassesAsync(body.Turnstile, ctx)) return Results.BadRequest(new { error = "Bot check failed. Try again." });
         if (ModeOf(body) is not { } mode) return Results.BadRequest(new { error = "Unknown game mode." });
+        var drafted = mode == FriendDraft.Word;
         var era = mode == Rules.Inning ? EraOfBody(body, await play.OracleAsync()) : null;
         if (mode == Rules.Inning && era is null) return Results.BadRequest(new { error = "Pick 1 pitcher and 8 or 9 batters." });
-        if (await CheckPicks(body.Picks, play, era) is { } err) return Results.BadRequest(err);
+        if (await CheckBody(body, play, era) is { } err) return Results.BadRequest(err);
+        if (drafted) era = ManagerRules.EraOf(body.Picks.OrderBy(p => p.Slot).Select(p => new PickRef(p.Choices[0].Id, p.Choices[0].Year)).ToList(), await play.OracleAsync());
         if (body.Nickname is not null && !Identity.IsGeneratedNickname(body.Nickname)) return Results.BadRequest(new { error = "Pick one of the suggested names." });
 
         var now = DateTime.UtcNow;
@@ -635,9 +649,22 @@ public static partial class ChallengeEndpoints
         var code = Identity.NewCode();
         var key = Identity.NewToken();
         var ch = new Challenge(code, g.Id, g.Nickname, null, null, ChallengeStatus.Open, now, now + Lifetime, rematchOf?.Other, rematchOf?.Code, null, null,
-            Deco: DecoOf(body, mode), Mode: mode, Era: era, CreatorTeam: team, CreatorTyped: typed);
-        await store.CreateChallengeAsync(ch, ToStored(body.Picks, side: 0), Identity.Hash(key), ipHash);
+            Deco: DecoOf(body, mode), Mode: drafted ? Rules.Inning : mode, Era: era, CreatorTeam: team, CreatorTyped: typed);
+        await store.CreateChallengeAsync(ch, ToStored(body, side: 0), Identity.Hash(key), ipHash);
         return Results.Ok(new CreatedOut(code, key));
+    }
+
+    /// <summary>Road to 9, 3A: the picks as this game's mode needs them; a plan belongs to a drafted friend game only.</summary>
+    private static async Task<object?> CheckBody(PicksIn body, PlayService play, EraRules? era)
+    {
+        if (ModeOf(body) != FriendDraft.Word) return body.Plan is null ? await CheckPicks(body.Picks, play, era) : new { error = "This game has no pitching plan." };
+        if (body.Picks is null || body.Picks.Any(p => p?.Choices is null)) return new { error = FriendDraft.Shape };
+        var slots = body.Picks.Select(p => new SlotPick(p.Slot, p.Choices.Select(c => c is null ? null! : new PickRef(c.Id, c.Year)).ToList())).ToList();
+        if (FriendDraft.Validate(slots, body.Plan) is { } err) return new { error = err };
+        foreach (var s in slots)
+            if (!await play.SeasonExistsAsync(s.Choices[0].Id, s.Choices[0].Year, pitcher: FriendDraft.IsPitcherSlot(s.Slot)))
+                return new { error = $"No {(FriendDraft.IsPitcherSlot(s.Slot) ? "pitching" : "batting")} season for {s.Choices[0].Id} in {s.Choices[0].Year}." };
+        return null;
     }
 
     /// <summary>Null when the picks are fine, else the 400 body. era null = classic; else an inning team for that era (pitcher plus 8 or 9 batters).</summary>
@@ -655,11 +682,11 @@ public static partial class ChallengeEndpoints
         return null;
     }
 
-    private static List<StoredPick> ToStored(List<SlotIn> picks, int side) =>
-        picks.SelectMany(p => p.Choices.Select((c, rank) => new StoredPick(side, p.Slot, rank, c.Id, c.Year))).ToList();
+    private static List<StoredPick> ToStored(PicksIn body, int side) =>
+        body.Picks.SelectMany(p => p.Choices.Select((c, rank) => new StoredPick(side, p.Slot, rank, c.Id, c.Year))).Concat(FriendDraft.PlanRows(side, body.Plan ?? new List<int>())).ToList();
 
     private static List<SlotPick> ToSlots(IReadOnlyList<StoredPick> all, int side) =>
-        all.Where(p => p.Side == side).GroupBy(p => p.Slot).OrderBy(g => g.Key)
+        FriendDraft.Players(all).Where(p => p.Side == side).GroupBy(p => p.Slot).OrderBy(g => g.Key)
             .Select(g => new SlotPick(g.Key, g.OrderBy(p => p.Rank).Select(p => new PickRef(p.PlayerId, p.Year)).ToList())).ToList();
 
     private static async Task<Guest?> CurrentGuest(HttpContext ctx, IChallengeStore store) =>
@@ -711,18 +738,33 @@ public static partial class ChallengeEndpoints
 
         async Task<PlayerOut> P(PickRef r) => await Out(play, r);
 
-        IReadOnlyList<SlotOut>? yourPicks = null;
-        if (side is { } s)
+        async Task<List<SlotOut>> SlotsOf(IEnumerable<StoredPick> rows)
         {
-            var mine = (await store.PicksAsync(ch.Code)).Where(p => p.Side == s).ToList();
             var slots = new List<SlotOut>();
-            foreach (var grp in mine.GroupBy(p => p.Slot).OrderBy(x => x.Key))
+            foreach (var grp in FriendDraft.Players(rows).GroupBy(p => p.Slot).OrderBy(x => x.Key))
             {
                 var choices = new List<PlayerOut>();
                 foreach (var p in grp.OrderBy(p => p.Rank)) choices.Add(await P(new PickRef(p.PlayerId, p.Year)));
                 slots.Add(new SlotOut(grp.Key, choices));
             }
-            yourPicks = slots;
+            return slots;
+        }
+
+        IReadOnlyList<SlotOut>? yourPicks = null;
+        IReadOnlyList<int>? yourPlan = null;
+        if (side is { } s)
+        {
+            var mine = (await store.PicksAsync(ch.Code)).Where(p => p.Side == s).ToList();
+            yourPicks = await SlotsOf(mine);
+            if (ch.Drafted) yourPlan = FriendDraft.PlanOf(mine, s);
+        }
+        // Road to 9, 3B: the friend named in a rematch can take the team of the last game again, without opening that game (it may not be watched yet).
+        LastTeamOut? last = null;
+        if (canClaim && ch.Drafted && ch.RematchFor is not null && ch.RematchOf is { } ro && await store.GetAsync(ro) is { Drafted: true } old)
+        {
+            var was = old.CreatorId == g!.Id ? 0 : 1;
+            var rows = (await store.PicksAsync(ro)).Where(p => p.Side == was).ToList();
+            last = new LastTeamOut(await SlotsOf(rows), FriendDraft.PlanOf(rows, was));
         }
 
         GameOut? game = null;
@@ -745,7 +787,7 @@ public static partial class ChallengeEndpoints
                 }
                 game = new GameOut(lu, outs, ch.Totals!, ch.Winner ?? -1, ch.Notes ?? new List<string>(), inn.LineScore, inn.Innings,
                     inn.Lineups.Select(team => (IReadOnlyList<string>)team.Select(e => e.From).ToList()).ToList(),
-                    inn.RulesVersion == ManagerRules.RulesVersion ? ManagedGame.ScheduledInnings : null);
+                    inn.RulesVersion is ManagerRules.RulesVersion or FriendDraft.RulesVersion ? ManagedGame.ScheduledInnings : null);
             }
             var lineups = new List<IReadOnlyList<PlayerOut>>();
             for (var sd = 0; sd < 2 && game is null; sd++)
@@ -757,9 +799,9 @@ public static partial class ChallengeEndpoints
             game ??= new GameOut(lineups, outs, ch.Totals!, ch.Winner ?? -1, ch.Notes ?? new List<string>());
         }
         return new ChallengeView(ch.Code, ch.Status.ToString().ToLowerInvariant(), you, ch.CreatorName, ch.OpponentName, ch.ExpiresUtc,
-            canClaim, ch.RematchOf, yourPicks, game, ch.VsCpu, ch.CpuLevel ?? 1, ch.Deco ?? 1, ch.Mode, ch.Era is null ? null : EraOut.Of(ch.Era),
+            canClaim, ch.RematchOf, yourPicks, game, ch.VsCpu, ch.CpuLevel ?? 1, ch.Drafted ? Rules.InningDeco : ch.Deco ?? 1, ch.Mode, ch.Era is null ? null : EraOut.Of(ch.Era),
             ch.CreatorTeam, ch.OpponentTeam, ch.CreatorTeam is { } ct ? TeamNames.Short(ct, ch.CreatorTyped) : null,
             ch.OpponentTeam is { } ot ? TeamNames.Short(ot, ch.OpponentTyped) : null, ch.CreatorTyped, ch.OpponentTyped,
-            canClaim ? await ChoicesFor(ch, g, store) : null);
+            canClaim ? await ChoicesFor(ch, g, store) : null, ch.Drafted, yourPlan, last);
     }
 }

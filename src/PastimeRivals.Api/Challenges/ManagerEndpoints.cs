@@ -45,11 +45,27 @@ public static partial class ChallengeEndpoints
 
     private static void MapManager(RouteGroupBuilder api, RouteGroupBuilder write)
     {
-        api.MapGet("/challenges/draft", async (bool? daily, PlayService play, IConfiguration cfg, TimeProvider clock) =>
+        api.MapGet("/challenges/draft", async (bool? daily, string? friend, HttpContext ctx, IChallengeStore store, MissCounter misses, PlayService play, IConfiguration cfg, TimeProvider clock) =>
         {
             var day = daily == true ? DailyGame.DayOf(clock.GetUtcNow()) : null;
             var oracle = await play.OracleAsync();
-            if ((day is null ? ManagerRules.Draft(oracle, Rnd) : DailyGame.Offers(oracle, Salt(cfg), day)) is not { } d) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
+            // Road to 9, 3A: the invited friend's cards, for someone who could take this game.
+            Challenge? game = null;
+            if (friend is not null)
+            {
+                var ip = MissCounter.KeyFor(ctx);
+                if (misses.Blocked(ip)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+                game = Identity.CodePattern().IsMatch(friend) ? await store.GetAsync(friend) : null;
+                var g = await CurrentGuest(ctx, store);
+                if (game is not { Drafted: true, Status: ChallengeStatus.Open, OpponentId: null } || game.ExpiresUtc <= DateTime.UtcNow || g?.Id == game.CreatorId || game.RematchFor is { } rf && rf != g?.Id)
+                {
+                    misses.Miss(ip);
+                    return Results.NotFound();
+                }
+            }
+            var dealt = game is not null ? FriendDraft.OffersFor(oracle, Salt(cfg), game.Code, FriendDraft.Players(await store.PicksAsync(game.Code)).Where(p => p.Side == 0).Select(p => p.PlayerId))
+                : day is null ? ManagerRules.Draft(oracle, Rnd) : DailyGame.Offers(oracle, Salt(cfg), day);
+            if (dealt is not { } d) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
             async Task<IReadOnlyList<DraftPlayerOut>> Cards(IReadOnlyList<PickRef> refs, bool pit)
             {
                 var list = new List<DraftPlayerOut>();

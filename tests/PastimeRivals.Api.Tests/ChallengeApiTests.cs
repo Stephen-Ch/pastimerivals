@@ -168,7 +168,7 @@ public sealed class MemoryChallengeStore : IChallengeStore
                 .OrderByDescending(c => c.CreatedUtc)
                 .Select(c => new ChallengeSummary(c.Code, c.CreatorId == id ? 0 : 1, c.Status, c.CreatorName, c.OpponentName, c.CreatedUtc, c.ExpiresUtc, c.VsCpu, c.Mode,
                     new GameSteps(Has(c.Code, "sent"), Has(c.Code, "opened"), Has(c.Code, "opened_expired"), Has(c.Code, "picking"), Has(c.Code, "played"), Has(c.Code, "watched"), Has(c.Code, "told")),
-                    all.Any(x => x.RematchOf == c.Code && x.CreatorId == id), c.RematchFor == id && c.CreatorId != id && c.OpponentId is null, c.CreatorTeam, c.OpponentTeam)).ToList());
+                    all.Any(x => x.RematchOf == c.Code && x.CreatorId == id), c.RematchFor == id && c.CreatorId != id && c.OpponentId is null, c.CreatorTeam, c.OpponentTeam, c.CreatorId == id ? c.OpponentId : c.CreatorId)).ToList());
         }
     }
 

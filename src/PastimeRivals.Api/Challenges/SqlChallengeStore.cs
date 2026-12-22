@@ -368,7 +368,7 @@ public sealed class SqlChallengeStore(IConfiguration cfg) : IChallengeStore
                    ISNULL(f.sent, 0), ISNULL(f.opened, 0), ISNULL(f.opened_expired, 0), ISNULL(f.picking, 0), ISNULL(f.played, 0), ISNULL(f.watched, 0), ISNULL(f.told, 0),
                    CASE WHEN EXISTS (SELECT 1 FROM dbo.ch_challenges x WHERE x.rematch_of = ch.code AND x.creator_id = @g) THEN 1 ELSE 0 END,
                    CASE WHEN ch.rematch_for = @g AND ch.creator_id <> @g AND ch.opponent_id IS NULL THEN 1 ELSE 0 END,
-                   ch.creator_team, ch.opponent_team
+                   ch.creator_team, ch.opponent_team, CASE WHEN ch.creator_id = @g THEN ch.opponent_id ELSE ch.creator_id END
             FROM @pick p JOIN dbo.ch_challenges ch ON ch.code = p.code
             LEFT JOIN (SELECT code,
                 MAX(CASE WHEN step = 'sent' THEN 1 ELSE 0 END) sent, MAX(CASE WHEN step = 'opened' THEN 1 ELSE 0 END) opened,
@@ -387,7 +387,7 @@ public sealed class SqlChallengeStore(IConfiguration cfg) : IChallengeStore
                 DateTime.SpecifyKind(r.GetDateTime(5), DateTimeKind.Utc), DateTime.SpecifyKind(r.GetDateTime(6), DateTimeKind.Utc), r.GetBoolean(7),
                 r.GetByte(8) == 1 ? Rules.Inning : Rules.Classic,
                 new GameSteps(F(9), F(10), F(11), F(12), F(13), F(14), F(15)), F(16), F(17),
-                r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetString(19)));
+                r.IsDBNull(18) ? null : r.GetString(18), r.IsDBNull(19) ? null : r.GetString(19), r.IsDBNull(20) ? null : r.GetGuid(20)));
         }
         return list;
     }

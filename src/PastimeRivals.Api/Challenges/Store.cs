@@ -11,12 +11,16 @@ public sealed record Challenge(
     ChallengeStatus Status, DateTime CreatedUtc, DateTime ExpiresUtc, Guid? RematchFor, string? RematchOf,
     int[]? Totals, int? Winner, IReadOnlyList<string>? Notes = null, bool VsCpu = false, int? CpuLevel = null, int? Deco = null,
     string Mode = Rules.Classic, EraRules? Era = null, InningData? Inning = null,
-    string? CreatorTeam = null, string? OpponentTeam = null, bool CreatorTyped = false, bool OpponentTyped = false);
+    string? CreatorTeam = null, string? OpponentTeam = null, bool CreatorTyped = false, bool OpponentTyped = false)
+{
+    /// <summary>Road to 9, 3A: a 3-inning friend game with drafted teams.</summary>
+    public bool Drafted => !VsCpu && Mode == Rules.Inning && Deco == FriendDraft.Deco;
+}
 
 public sealed record StoredPick(int Side, int Slot, int Rank, string PlayerId, int Year);
 
 public sealed record ChallengeSummary(string Code, int Side, ChallengeStatus Status, string CreatorName, string? OpponentName, DateTime CreatedUtc, DateTime ExpiresUtc, bool VsCpu = false, string Mode = Rules.Classic,
-    GameSteps Steps = default, bool RematchMade = false, bool RematchForYou = false, string? CreatorTeam = null, string? OpponentTeam = null);
+    GameSteps Steps = default, bool RematchMade = false, bool RematchForYou = false, string? CreatorTeam = null, string? OpponentTeam = null, Guid? RivalId = null);
 
 /// <summary>Plan 69: which funnel steps a friend game has reached (ch_funnel rows).</summary>
 public readonly record struct GameSteps(bool Sent = false, bool Opened = false, bool OpenedExpired = false, bool Picking = false, bool Played = false, bool Watched = false, bool Told = false);

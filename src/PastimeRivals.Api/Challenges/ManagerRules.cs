@@ -16,9 +16,9 @@ public static class ManagerRules
     public static bool IsPitcherSlot(int slot) => slot == 0 || slot >= ManagedGame.FirstReliever;
 
     /// <summary>Starter, bats and bench from the "Good" pool whatever the computer's level; relievers from the best third. Null while a pool is empty.</summary>
-    public static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next)
+    public static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next, IEnumerable<string>? taken = null)
     {
-        var used = new HashSet<string>();
+        var used = new HashSet<string>(taken ?? Array.Empty<string>());
         PickRef? Take(Func<PickRef?> draw) { var p = draw(); if (p is not null) used.Add(p.Id); return p; }
         PickRef? Good(bool pit) => Take(() => Rules.DrawAtLevel(oracle, pit, DraftLevel, used, next));
         var pool = new[] { oracle.Relievers() };
