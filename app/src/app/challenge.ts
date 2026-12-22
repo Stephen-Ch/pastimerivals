@@ -16,9 +16,12 @@ import { outAt } from './inning';
 import { ART_NOTE_SHORT, ArtNoteSeen, artArrival, artNoteDue, markArtNoteShown } from './art-note';
 import { HowSim, InfoKind } from './how-sim';
 import { pushEntry } from './nav';
+import { CallCard } from './call-card';
+import { Draft } from './draft';
+import { isManagerGame, keepDraft, keepGame, loadGame, newestOf, takenOut } from './manager';
 import { awayHome, boardOrder, headerParts, ownTag, sideColor, TEAM_BLUE } from './team';
 import {
-  CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, saveKey, setWatched, takeKeyFromHash, toBody, watched,
+  CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, ManagerCall, ManagerReply, saveKey, setWatched, takeKeyFromHash, toBody, watched,
 } from './challenge-api';
 import { mediaSignal, orderMine, waitingCount } from './game-status';
 import { GamesList } from './games-list';
@@ -26,7 +29,7 @@ import { DecidingPlay } from './deciding-play';
 import { checkKept, dropTeam, keepTeam, loadTeam, teamKey } from './team-keep';
 import { canReport, cleanTyped, shortLabel, sideLabel, typedLocalOk } from './team-names';
 
-type Step = 'loading' | 'home' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
+type Step = 'loading' | 'home' | 'draft' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
 type Mode = 'create' | 'accept' | 'rematch' | 'cpu';
 
 export const SLOT_NAMES = ['Your pitcher', 'Batter 1', 'Batter 2', 'Batter 3'];
@@ -60,7 +63,7 @@ export function parkLookForView(v: CView | null): ParkLook | null {
 
 @Component({
   selector: 'pr-challenge',
-  imports: [GamesList, DecidingPlay, PitchScene, Scoreboard, Feedback, HowSim, VoiceButton, ArtNoteSeen],
+  imports: [CallCard, Draft, GamesList, DecidingPlay, PitchScene, Scoreboard, Feedback, HowSim, VoiceButton, ArtNoteSeen],
   templateUrl: './challenge.html',
   styleUrls: ['./app.css', './challenge.css', './team-builder.css', './team-name.css'],
 })
@@ -68,8 +71,8 @@ export class ChallengeFlow {
   /** Challenge code from the URL, or null to start a new challenge. */
   readonly code = input<string | null>(null);
   readonly manifest = input<ArtManifest | null>(null);
-  /** Plan 27: /c/new?vs=cpu or ?vs=friend opens straight at the pitcher pick. */
-  readonly startMode = input<'cpu' | 'friend' | null>(null);
+  /** Plan 27: /c/new?vs=cpu or ?vs=friend opens straight at the pitcher pick. Road to 9: ?vs=manager opens the draft (or the game left open). */
+  readonly startMode = input<'manager' | 'cpu' | 'friend' | null>(null);
   readonly exit = output<void>();
 
   protected readonly slotNames = SLOT_NAMES;
@@ -231,7 +234,7 @@ export class ChallengeFlow {
   /** Board position of the team at bat (the at-bat playing, else the next one); none once the game is over. */
   protected readonly boardBatting = computed<0 | 1 | null>(() => {
     if (!this.isInningGame()) return null;
-    const ab = this.scene()?.ab ?? this.nextAtBat();
+    const ab = this.scene()?.ab ?? this.nextAtBat() ?? this.callSpot();
     return ab ? (this.boardSides().indexOf(ab.battingSide) as 0 | 1) : null;
   });
   protected boardScores(t: [number, number] | null | undefined): [number, number] | null {
@@ -267,8 +270,99 @@ export class ChallengeFlow {
     const playing = this.scene()?.ab;
     if (playing) return sideNameLine(lastName(playing.batter.name), playing.batter.bats, playing.pitcher.throws);
     const ab = this.nextAtBat();
-    return ab ? sideRow(ab.batter.bats, ab.pitcher.throws) : null;
+    return ab ? sideRow(ab.batter.bats, ab.pitcher.throws) : this.managerCall() ? SIDE_BLANK : null;
   });
+  // ---- Road to 9, 1A: the manager game (3 innings; the server plays up to each question) ----
+  protected readonly managed = computed(() => isManagerGame(this.view()));
+  /** Every play of the game is here. False while a question is open: the last play on the list is then not the last of the game. */
+  private readonly done = computed(() => this.view()?.status !== 'playing');
+  /** The open question (it comes after the last play on the list). */
+  protected readonly managerCall = signal<ManagerCall | null>(null);
+  private managerToken: string | null = null;
+  /** After a play its result stays on screen until the player opens the card. */
+  private readonly cardOpen = signal(false);
+  protected readonly cardShown = computed(() => !!this.managerCall() && !this.nextAtBat() && !this.scene() && (this.cardOpen() || !this.heldScene()));
+  protected openCard() { this.cardOpen.set(true); }
+  /** The open question as the next spot of the game, so half ends read the same as when the next at-bat is known. */
+  private readonly callSpot = computed<{ inning: number; battingSide: number } | null>(() => { const c = this.managerCall(); return c ? { inning: c.inning, battingSide: c.kind === 'bat' ? 0 : 1 } : null; });
+  private spotAfter(i: number): { inning?: number; battingSide: number } | null { const g = this.game(); return g?.atBats[i + 1] ?? (this.done() ? null : this.callSpot()); }
+  private readonly lastScheduled = computed(() => this.game()?.scheduledInnings ?? 1);
+  /** "Jason Motte comes in to pitch for ...", until the next pitch. */
+  protected readonly changeNote = signal<string | null>(null);
+  /** The plays skipped on the way to the card, in short words. */
+  protected readonly since = signal('');
+  /** This game was already going when the screen opened: offer a way out of it. */
+  protected readonly resumed = signal(false);
+  protected readonly unsaved = signal(false);
+
+  /** The draft, or the game left open on this device. */
+  protected startManager(push = true) {
+    if (push) pushEntry('challenge', '/c/new?vs=manager');
+    this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false);
+    this.mode.set('cpu'); this.gameMode.set('inning');
+    const kept = loadGame();
+    if (kept) {
+      this.clearPlay();
+      this.managerToken = kept.token; this.managerCall.set(kept.call); this.view.set(kept.view); this.unsaved.set(!kept.token);
+      this.revealed.set(Math.min(kept.revealed, kept.view.game!.atBats.length)); this.resumed.set(true);
+      this.step.set('play');
+      return;
+    }
+    this.view.set(null); this.managerCall.set(null); this.managerToken = null; this.step.set('draft');
+  }
+
+  protected newManagerGame() { keepGame(null); this.startManager(); }
+
+  protected async playManager(slots: CSlot[], level = savedLevel(), team = this.team()) {
+    const body = toBody(slots, this.nickname() ?? this.nickChoices()?.[0]);
+    if (team) body.team = team;
+    this.busy.set(true); this.error.set(null);
+    try {
+      const r = await capi.managerStart({ ...body, level });
+      if (body.nickname) this.nickname.set(body.nickname);
+      this.clearPlay(); this.current.set(null); this.revealed.set(0); this.resumed.set(false); this.unsaved.set(false);
+      this.mode.set('cpu'); this.gameMode.set('inning');
+      this.takeReply(r);
+      keepDraft(null);
+      this.step.set('play');
+      api.event('cpu_game', this.session);
+    } catch (e) { this.error.set((e as Error).message); }
+    finally { this.busy.set(false); }
+  }
+
+  /** The player's answer: a roster slot, or 0 to leave things as they are. */
+  protected async answerCall(answer: number) {
+    const c = this.managerCall(), token = this.managerToken;
+    if (!c || !token || this.busy()) return;
+    this.busy.set(true); this.error.set(null);
+    try {
+      const r = await capi.managerCall(token, answer);
+      if (this.managerToken !== token) return;   // left for another game meanwhile
+      this.changeNote.set(takenOut(c, answer)); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false);
+      this.takeReply(r);
+    } catch (e) {
+      if (this.managerToken !== token) return;
+      if (e instanceof ChallengeError && e.status === 409) {
+        keepGame(null); this.managerToken = null; this.managerCall.set(null); this.view.set(null); this.clearPlay();
+        this.error.set('That game could not be carried on. Draft a new team.');
+        this.step.set('draft');
+      } else this.error.set(e instanceof ChallengeError && e.status === 429 ? e.message : 'That did not go through. Try again.');
+    } finally { this.busy.set(false); }
+  }
+
+  private takeReply(r: ManagerReply) {
+    this.managerToken = r.token; this.managerCall.set(r.call); this.view.set(r.view);
+    if (r.call) return;
+    if (!r.saved) { this.unsaved.set(true); return; }
+    // Finished and stored: from here on it is a normal saved game with its own address.
+    const code = r.view.code;
+    if (r.key) saveKey(code, r.key);
+    this.current.set(code); setWatched(code, this.revealed());
+    this.shareLink.set(links(location.origin, code, null).share); this.privateLink.set(null);
+    keepGame(null);
+    try { history.replaceState(history.state, '', `/c/${code}`); } catch { /* fine */ }
+  }
+
   protected readonly score = computed<[number, number]>(() => {
     const g = this.game(), n = this.revealed(), t: [number, number] = [0, 0];
     g?.atBats.slice(0, n).forEach(a => (t[a.battingSide] += a.points));
@@ -284,6 +378,7 @@ export class ChallengeFlow {
   /** The level of the game on screen (its stored level), not the device's saved level. */
   protected readonly gameLevel = computed(() => Math.min(4, Math.max(1, this.view()?.cpuLevel ?? 1)));
   protected readonly youWon = computed(() => { const g = this.game(); return !!g && g.winner !== -1 && g.winner === this.yourSide(); });
+  protected readonly savedLevel = savedLevel;
   protected readonly levelHint = computed(() => {
     const l = this.gameLevel(), name = LEVEL_NAMES[l];
     if (l === 4) return this.youWon() ? 'You beat the Legends, the top level.' : 'Level 4 of 4: Legends, the top level.';
@@ -351,6 +446,13 @@ export class ChallengeFlow {
       const key = untracked(() => this.keptKey());
       if (key) keepTeam(key, { slots, sittingOut, hand, ...(team ? { team } : {}) });
     });
+    // Road to 9, 1A: a manager game not stored on the server yet is kept here, so a reload carries on.
+    effect(() => {
+      const view = this.view(), call = this.managerCall(), revealed = this.revealed(), st = this.step();
+      if (this.current() || !isManagerGame(view)) return;
+      if (st === 'play') keepGame({ token: untracked(() => this.managerToken), call, view: view!, revealed });
+      else if (st === 'final') keepGame(null);
+    });
     queueMicrotask(() => this.start());
   }
 
@@ -370,12 +472,14 @@ export class ChallengeFlow {
     capi.me().then(m => { this.hasGuest ||= !!m.nickname; this.nickname.set(m.nickname); this.nickChoices.set(m.choices); this.meTeams.set(m.teams ?? []); this.typedOn.set(!!m.typedNames); }).catch(() => undefined);
     const c = this.code(), vs = this.startMode();
     if (c) await this.open(c);
+    else if (vs === 'manager') this.startManager(false);
     else if (vs) this.startFresh(vs, false);
     else await this.home();
   }
 
   /** Plan 27: a new game straight at the pitcher pick (from Home, "Start your own", or "Play the computer while you wait"). */
   protected startFresh(vs: 'cpu' | 'friend', push = true) {
+    this.managerCall.set(null); this.managerToken = null;
     if (push) { pushEntry('challenge', `/c/new?vs=${vs}`); }
     this.current.set(null); this.view.set(null); this.error.set(null); this.note.set(null);
     this.mode.set(vs === 'cpu' ? 'cpu' : 'create');
@@ -393,11 +497,13 @@ export class ChallengeFlow {
   private clearPlay() {
     voice.stop(); this.pitchToken++; this.spokenIntro = -1; this.spokenRecap = -1;
     this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastCall.set(null); this.lastPlay.set(null);
+    this.changeNote.set(null); this.since.set(''); this.cardOpen.set(false);
   }
 
   protected async open(code: string) {
     takeKeyFromHash(code);
     this.clearPlay();
+    this.managerCall.set(null); this.managerToken = null; this.resumed.set(false); this.unsaved.set(false);
     this.current.set(code); this.error.set(null); this.step.set('loading');
     try {
       const v = await capi.view(code);
@@ -760,6 +866,7 @@ export class ChallengeFlow {
     if (!picks) return;
     level = Math.min(4, Math.max(1, level));
     if (level !== this.gameLevel()) saveLevel(level);
+    if (this.managed()) { pushEntry('challenge', '/c/new?vs=manager'); await this.playManager(picks, level, this.view()?.creatorTeam ?? undefined); return; }
     this.busy.set(true); this.error.set(null);
     // Plan 38: the stored picks replay in their own game's mode (an old classic game stays classic).
     try { await this.playComputer(toBody(picks, this.nickname() ?? undefined, this.view()?.mode ?? 'classic'), level); }
@@ -768,7 +875,7 @@ export class ChallengeFlow {
   }
 
   /** New team at this game's level. */
-  protected newTeamSameLevel() { saveLevel(this.gameLevel()); this.startPicking('cpu'); }
+  protected newTeamSameLevel() { saveLevel(this.gameLevel()); if (this.managed()) this.startManager(); else this.startPicking('cpu'); }
 
   // ---- Sharing ----
   protected async shareChallenge() {
@@ -854,6 +961,7 @@ export class ChallengeFlow {
     if (token !== this.pitchToken || this.step() !== 'play' || this.nextAtBat() !== ab) return;
     this.pbpLine.set(''); this.pbpResultShown = false; this.pbpTypeWord = false;
     this.liveCount.set({ balls: 0, strikes: 0 });
+    this.changeNote.set(null); this.resumed.set(false);
     this.lastPlay.set(null);   // Plan 59 Round 2b: the held result keeps its lines until the next scene starts
     this.heldScene.set(null);
     this.scene.set({ ab, art: ok ? art : null, windup: ok && windOk ? wind : null, cf: ok && windOk && useCf ? cf : null });
@@ -884,7 +992,7 @@ export class ChallengeFlow {
       key: ab.seed, index: i, batter: { id: ab.batter.id, name: ab.batter.name }, pitcher: { id: ab.pitcher.id, name: ab.pitcher.name },
       showPitcher: !prev || prev.pitcher.id !== ab.pitcher.id || (inn && firstOfHalf), pitchingSide: 1 - ab.battingSide,
       situation: inn ? { outs: ab.outsBefore ?? 0, bases: ab.basesBefore ?? [null, null, null], inning: ab.inning ?? 1, battingSide: ab.battingSide,
-        firstOfHalf, deficit: before[1 - ab.battingSide] - before[ab.battingSide], lastScheduledInning: 1 } : null,
+        firstOfHalf, deficit: before[1 - ab.battingSide] - before[ab.battingSide], lastScheduledInning: this.lastScheduled() } : null,
     };
   }
 
@@ -947,7 +1055,7 @@ export class ChallengeFlow {
   private spokenIntro = -1;
   private spokenRecap = -1;
   /** Newest season among both lineups picks the voice and the crowd, fixed for the game. */
-  private readonly newestYear = computed(() => Math.max(1901, ...(this.game()?.atBats ?? []).flatMap(a => [a.batter.year, a.pitcher.year])));
+  private readonly newestYear = computed(() => this.managed() ? newestOf(this.game()!.lineups) : Math.max(1901, ...(this.game()?.atBats ?? []).flatMap(a => [a.batter.year, a.pitcher.year])));
   private gameVoice() { return voiceFor(this.newestYear()); }
   /** Every clip an at-bat may speak (calls with aliases, final delivery, result, recap). */
   private atBatLines(ab: CAtBat): (PbpLine | null)[] {
@@ -964,7 +1072,7 @@ export class ChallengeFlow {
   }
   private walkOff(ab: CAtBat) {
     const g = this.game();
-    if (!g || !this.isInningGame() || ab.index !== g.atBats.length - 1 || ab.battingSide !== 0) return false;
+    if (!g || !this.isInningGame() || !this.done() || ab.index !== g.atBats.length - 1 || ab.battingSide !== 0) return false;
     const t = [0, 0]; g.atBats.forEach(a => (t[a.battingSide] += a.points));
     return ab.points > 0 && t[0] > t[1];
   }
@@ -991,21 +1099,21 @@ export class ChallengeFlow {
     g.atBats.slice(0, lp.index + 1).forEach(a => (after[a.battingSide] += a.points));
     const before: [number, number] = [...after] as [number, number];
     before[lp.battingSide] -= lp.points;
-    const next = g.atBats[lp.index + 1] ?? null;
+    const next = this.spotAfter(lp.index);
     const halfPlays = g.atBats.filter(a => a.inning === lp.inning && a.battingSide === lp.battingSide && a.index <= lp.index).map(a => this.recapAb(a));
     return recapLines({
       key: lp.seed, index: lp.index, ab: this.recapAb(lp), outAt: from => outAt(lp, from), scoreBefore: before, scoreAfter: after,
       lastOfGame: !next, halfEnds: !next || next.inning !== lp.inning || next.battingSide !== lp.battingSide,
       capped: (g.notes ?? []).includes(CAP_NOTE), nextIsNewHalf: !!next && (next.inning !== lp.inning || next.battingSide !== lp.battingSide),
       pitcherHadK: g.atBats.some(a => a.index < lp.index && a.pitcher.id === lp.pitcher.id && a.outcome === 'k'),
-      halfPlays, throws: lp.pitcher.throws, lastScheduledInning: 1,
+      halfPlays, throws: lp.pitcher.throws, lastScheduledInning: this.lastScheduled(),
     });
   }
   protected readonly pbpRecap = computed(() => this.recapFor(this.lastPlay()));
   /** The last play's recap on the final screen (walk-off, "And that's the ball game."). */
   private readonly pbpFinalLines = computed(() => {
     const g = this.game();
-    return g && this.step() === 'final' && this.revealed() >= g.atBats.length ? this.recapLinesFor(g.atBats[g.atBats.length - 1] ?? null) : [];
+    return g && this.step() === 'final' && this.done() && this.revealed() >= g.atBats.length ? this.recapLinesFor(g.atBats[g.atBats.length - 1] ?? null) : [];
   });
   protected readonly pbpFinal = computed(() => this.pbpFinalLines().map(lineText));
 
@@ -1029,26 +1137,27 @@ export class ChallengeFlow {
   protected readonly isInningGame = computed(() => this.view()?.mode === 'inning');
   /** Bases and outs on screen: after the last play, else before the next one. */
   protected readonly diamond = computed(() => {
-    const lp = this.lastPlay(), n = this.nextAtBat();
+    const lp = this.lastPlay(), n = this.nextAtBat(), c = this.managerCall();
+    if (c && this.cardShown()) return { bases: c.bases, outs: c.outs };
     if (lp) return { bases: (lp.outsAfter ?? 0) >= 3 ? [null, null, null] : lp.basesAfter ?? [null, null, null], outs: lp.outsAfter ?? 0 };
     if (n) return { bases: n.basesBefore ?? [null, null, null], outs: n.outsBefore ?? 0 };
     return { bases: [null, null, null], outs: 0 };
   });
   protected readonly baseText = computed(() => {
     const lp = this.lastPlay(), g = this.game();
-    return lp && g ? baseLine(lp, this.names(), lp.index === g.atBats.length - 1) : null;
+    return lp && g ? baseLine(lp, this.names(), !this.spotAfter(lp.index)) : null;
   });
   protected readonly halfCard = computed(() => {
     const lp = this.lastPlay(), g = this.game();
     if (!lp || !g) return null;
     const capped = (g.notes ?? []).includes(CAP_NOTE);
-    return halfChange(lp, this.nextAtBat(), this.score(), this.teamWord, capped);
+    return halfChange(lp, this.spotAfter(lp.index), this.score(), this.teamWord, capped);
   });
   /** Team identity: header parts, "Top 1 · You bat (away) · Batter 4" for players (who/where empty for spectators). */
   protected readonly inningHead = computed(() => {
-    const g = this.game(), a = this.nextAtBat() ?? this.lastPlay();
+    const g = this.game(), at = this.nextAtBat() ?? (this.cardShown() ? null : this.lastPlay()), a = at ?? this.callSpot();
     if (!g || !a) return null;
-    const n = g.atBats.filter(x => x.inning === a.inning && x.battingSide === a.battingSide && x.index <= a.index).length;
+    const n = g.atBats.filter(x => x.inning === a.inning && x.battingSide === a.battingSide && (!at || x.index <= at.index)).length + (at ? 0 : 1);
     return headerParts(halfLabel(a.inning ?? 1, a.battingSide), a.battingSide, this.yourSide(), n);
   });
   protected readonly halvesList = computed(() => { const g = this.game(); return g ? halves(g) : []; });
@@ -1062,10 +1171,17 @@ export class ChallengeFlow {
     const total = this.game()?.atBats.length ?? 0;
     this.revealed.set(Math.min(n, total));
     if (this.current()) setWatched(this.current()!, this.revealed());
-    if (this.revealed() >= total) this.step.set('final');
+    this.cardOpen.set(false);
+    if (this.revealed() >= total && this.done()) this.step.set('final');
   }
 
-  protected skipToFinal() { voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(this.game()?.atBats.length ?? 0); }
+  /** To the final screen, or to the next question of a manager game (which then says what happened on the way). */
+  protected skipToFinal() {
+    const from = this.revealed(), g = this.game();
+    this.since.set(this.managerCall() && g ? g.atBats.slice(from).slice(-4).map(a => `${lastName(a.batter.name)} ${playLabel(a, this.names()).toLowerCase()}`).join(', ') : '');
+    this.lastCall.set(null); this.changeNote.set(null);
+    voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(g?.atBats.length ?? 0);
+  }
 
   protected watchAgain() { this.clearPlay(); this.revealed.set(0); if (this.current()) setWatched(this.current()!, 0); this.step.set('play'); }
 

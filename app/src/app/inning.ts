@@ -103,8 +103,11 @@ export function baseLine(ab: CAtBat, names: Map<string, string>, lastOfGame: boo
   return parts.join(' ');
 }
 
+/** Where the game goes next: the next at-bat, or the manager's question before it. */
+export interface Spot { inning?: number; battingSide: number; }
+
 /** "Middle of the 1st: A 2, B 0" after a top half; "End of the 1st" after a bottom half. Null when the half goes on or the game is over. */
-export function halfChange(ab: CAtBat, next: CAtBat | null, score: [number, number], name: (side: number) => string, capped: boolean): string | null {
+export function halfChange(ab: CAtBat, next: Spot | null, score: [number, number], name: (side: number) => string, capped: boolean): string | null {
   if (!next || ab.inning === undefined) return null;
   if (next.inning === ab.inning && next.battingSide === ab.battingSide) return null;
   const when = ab.battingSide === 1 ? `Middle of the ${ordinal(ab.inning)}` : `End of the ${ordinal(ab.inning)}`;
@@ -114,7 +117,7 @@ export function halfChange(ab: CAtBat, next: CAtBat | null, score: [number, numb
 /** Result line for the final screen. */
 export function inningResult(game: CGame, you: number | null, name: (side: number) => string): string {
   const [h, v] = game.totals;
-  if (game.winner === -1) return `Tied after ${(game.innings ?? 4) - 1} extra innings`;
+  if (game.winner === -1) return `Tied after ${(game.innings ?? 4) - (game.scheduledInnings ?? 1)} extra innings`;
   const last = game.atBats[game.atBats.length - 1];
   const walkOff = game.winner === 0 && last?.battingSide === 0 && (last?.points ?? 0) > 0 && h - (last?.points ?? 0) <= v;
   const hi = Math.max(h, v), lo = Math.min(h, v);

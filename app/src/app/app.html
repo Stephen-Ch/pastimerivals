@@ -75,7 +75,7 @@
         <button type="button" class="help-btn" aria-label="What does Simulate do?" (click)="openInfo('sim')">?</button>
         @if (firstView()) { <p class="hint">The Duel: pick any pitcher and batter from history. Tap Pitch to play this at-bat.</p> }
         <div class="modes">
-          <button type="button" (click)="openChallenge('cpu')">Play an inning</button>
+          <button type="button" (click)="openChallenge('manager')">Manage a game</button>
           <button type="button" (click)="openChallenge('friend')">Challenge a friend</button>
         </div>
         <div class="links">
@@ -150,7 +150,7 @@
         <div class="actions three">
           <button class="primary big" type="button" (click)="throwPitch()" [disabled]="busy()">{{ artWaiting() ? 'Loading art' : 'Pitch again' }}</button>
           <button type="button" (click)="share()">Share</button>
-          @if (firstResult()) { <button type="button" (click)="openChallenge('cpu')">Play an inning ›</button> }
+          @if (firstResult()) { <button type="button" (click)="openChallenge('manager')">Manage a game ›</button> }
           @else { <button type="button" (click)="goBack()">New matchup</button> }
         </div>
       }

@@ -1,0 +1,64 @@
+<header class="bar">
+  <button type="button" class="link" (click)="back()" [disabled]="busy()">‹ {{ at() ? 'Back' : 'Home' }}</button>
+  @if (!ready() && offer()) { <span class="vs-line">{{ at() + 1 }} of {{ total }}</span> }
+  @if (at() === 0) { <button type="button" class="link" (click)="quick.emit()">Quick inning ›</button> }
+</header>
+<main class="flex draft">
+  @if (problem()) { <p class="error" role="alert">{{ problem() }}</p> }
+  @if (failed()) {
+    <h1 #title tabindex="-1">Draft your team</h1>
+    <p class="error" role="alert">Could not load the players. <button type="button" (click)="fetchOffer()">Try again</button></p>
+  } @else if (!offer()) {
+    <h1 #title tabindex="-1">Draft your team</h1><p class="muted pad" role="status">Dealing the cards...</p>
+  } @else if (!ready()) {
+    <div class="head">
+      <h1 #title tabindex="-1">{{ head() }}</h1>
+      <p class="dots" aria-hidden="true">@for (n of [0,1,2,3,4,5,6,7,8,9,10,11]; track n) { <i [class.on]="n < at()" [class.now]="n === at()"></i> }</p>
+      @if (at() === 0) { <p class="note">You manage a 3-inning game. Three players a tap: take one.</p> }
+      @else if (at() === 10) { <p class="note">Three pinch hitters for the big moments.</p> }
+      @else if (at() === 11) { <p class="note">Three relievers to call on.</p> }
+    </div>
+    @if (at() < 10) {
+      <div class="offers">
+        @for (o of choices(); track o[0].id) {
+          @let c = o[0]; @let a = art(c);
+          <button type="button" class="offer" (click)="tap($index)">
+            <span class="pic">@if (a) { <img [src]="a.card" alt="" [class.mirror]="a.mirror"> } <span class="pos">{{ c.pos }}</span></span>
+            <span class="nm">{{ c.name }}</span>
+            <span class="yr">{{ c.year }} · {{ hand(c) }}</span>
+            <span class="st">@for (s of stats(c); track s[0]) { <span><b>{{ s[1] }}</b> {{ s[0] }}</span> }</span>
+          </button>
+        }
+      </div>
+      @if (at() > 0) { <p class="sofar"><strong>Your team</strong> @for (p of team(); track p.slot) { <span>{{ p.slot === 0 ? 'P' : p.slot }}. {{ lastName(p.choices[0].name) }}</span> } </p> }
+    } @else {
+      <div class="groups">
+        @for (o of choices(); track o[0].id) {
+          <button type="button" class="offer group" (click)="tap($index)">
+            @for (c of o; track c.id) {
+              <span class="mate"><span class="nm">{{ c.name }}</span> <span class="yr">{{ c.year }}<span class="hand"> · {{ hand(c) }}</span></span>
+                <span class="st">@for (s of stats(c); track s[0]) { <span><b>{{ s[1] }}</b> {{ s[0] }}</span> }</span></span>
+            }
+          </button>
+        }
+      </div>
+    }
+  } @else {
+    <h1 #title tabindex="-1">Your team</h1>
+    <p class="note rules">3 innings, up to 6 extra if tied. Designated hitter for both teams. You bat last. No re-entry: a player you take out is done for the game.</p>
+    <ul class="roster">
+      @for (p of rows(); track p.id) { <li><span class="muted at">{{ $index === 0 ? 'Pitcher' : ordinal($index) }}</span> {{ p.name }} <span class="muted yr">{{ p.year }}</span></li> }
+    </ul>
+    <p class="mates"><strong>Bench</strong> @for (p of bench(); track p.id) { {{ lastName(p.name) }} {{ p.year }}{{ $last ? '' : ', ' }} }</p>
+    <p class="mates"><strong>Bullpen</strong> @for (p of pen(); track p.id) { {{ lastName(p.name) }} {{ p.year }}{{ $last ? '' : ', ' }} }</p>
+    @if (level()) { <p class="note">Against the computer: {{ level() }}.</p> }
+  }
+</main>
+<div class="actions">
+  @if (ready()) {
+    <button type="button" class="primary big" (click)="play.emit(team())" [disabled]="busy()">{{ busy() ? 'Starting' : 'Play ball' }}</button>
+    <button type="button" (click)="again()" [disabled]="busy()">New draft</button>
+  } @else {
+    <button type="button" class="wide" (click)="fill()" [disabled]="!offer()">Pick for me</button>
+  }
+</div>

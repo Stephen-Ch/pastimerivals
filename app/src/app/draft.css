@@ -1,0 +1,59 @@
+/* Road to 9, 1B: the draft. The three choices share the height that is left; the art shrinks, never the words. */
+:host { display: contents; }
+.draft { gap: 8px; }
+.head .note, .rules { margin: 4px 0 0; }
+.dots { display: flex; gap: 4px; margin: 6px 0 0; }
+.dots i { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-2); }
+.dots i.on { background: var(--accent); }
+.dots i.now { background: var(--text-secondary); }
+.offers { flex: 0 1 430px; min-height: 200px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: stretch; }
+.offer { display: flex; flex-direction: column; min-width: 0; padding: 6px; text-align: center; background: var(--surface-1); }
+.offer:active { border-color: var(--accent); }
+.pic { position: relative; flex: 1 1 0; min-height: 60px; border-radius: 6px; overflow: hidden; background: var(--paper); }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
+.pic img.mirror { transform: scaleX(-1); }
+.pos { position: absolute; left: 4px; top: 4px; padding: 1px 6px; border-radius: 5px; background: rgb(0 0 0 / .6); color: #fff; font-size: .72rem; font-weight: 600; }
+.nm { font-weight: 600; font-size: .92rem; line-height: 1.15; }
+.offers .nm { margin-top: 6px; min-height: 2.3em; display: flex; align-items: center; justify-content: center; overflow-wrap: anywhere; }
+.yr { font-size: .76rem; color: var(--text-secondary); }
+.st { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; font-size: .74rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.st b { font-family: var(--display); font-size: 1rem; color: var(--text-primary); }
+.offers .st { flex-direction: column; align-items: center; }
+.groups { flex: 1 1 auto; display: grid; gap: 8px; align-content: start; }
+.group { text-align: left; gap: 2px; padding: 8px 10px; }
+.mate { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; padding: 2px 0; }
+.mate .yr { grid-column: 1; grid-row: 2; }
+.mate .st { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; flex-wrap: nowrap; }
+.roster { list-style: none; padding: 0; margin: 0; display: grid; gap: 3px; font-size: .95rem; }
+.roster .at { display: inline-block; width: 4em; font-size: .85rem; }
+.mates { margin: 0; font-size: .9rem; }
+.wide { grid-column: 1 / -1; }
+.sofar { margin: 4px 0 0; font-size: .85rem; line-height: 1.5; color: var(--text-secondary); }
+.sofar span { margin-right: 8px; white-space: nowrap; }
+@media (max-height: 640px) and (orientation: portrait) {
+  .draft { gap: 5px; } .sofar { display: none; }
+  .groups { gap: 6px; } .group { padding: 5px 8px; }
+  .mate { grid-template-columns: auto minmax(0, 1fr) auto; } .mate .yr { grid-column: 2; grid-row: 1; } .mate .hand { display: none; } .mate .st { grid-column: 3; grid-row: 1; gap: 0 5px; }
+  .mate .nm { font-size: .86rem; }
+  .roster { gap: 0; font-size: .84rem; } .mates { font-size: .82rem; } .rules, .mates + .note { font-size: .76rem; margin: 0; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .draft { gap: 4px; }
+  .dots, .sofar, .head .note { display: none; }
+  h1 { font-size: 1.05rem; }
+  .offers { flex: 1 1 0; min-height: 150px; }
+  .offer { padding: 5px; }
+  .offers .nm { min-height: 0; margin-top: 3px; font-size: .84rem; }
+  .offers .st { flex-direction: row; }
+  .pic { min-height: 36px; }
+  .groups { gap: 3px; }
+  .group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 2px 8px; }
+  .mate { display: block; min-width: 0; padding: 0; } .mate .yr { display: none; }
+  .mate .nm { display: block; font-size: .8rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .mate .st { justify-content: flex-start; gap: 0 5px; font-size: .64rem; } .mate .st b { font-size: .82rem; }
+  .rules { font-size: .74rem; margin: 0; }
+  .roster { grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); gap: 0 10px; font-size: .8rem; }
+  .roster li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .roster .yr { display: none; } .roster .at { width: 3.6em; font-size: .74rem; }
+  .mates { font-size: .76rem; line-height: 1.25; } .mates + .note { display: none; }
+}
+.sofar strong { margin-right: 8px; } .st span { white-space: nowrap; }

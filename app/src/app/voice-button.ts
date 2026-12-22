@@ -9,7 +9,7 @@ import { voiceOn, setVoice } from './voice-setting';
       @if (on()) { <path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/> }
       @else { <path d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/> }
     </svg></button>`,
-  styles: `:host { display: contents; } .voice-btn { flex: none; min-width: 40px; min-height: 40px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: inherit; } .voice-btn[aria-pressed=false] { opacity: .6; }`,
+  styles: `:host { display: contents; } .voice-btn { flex: none; min-width: 44px; min-height: 44px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; color: inherit; } .voice-btn[aria-pressed=false] { opacity: .6; }`,
 })
 export class VoiceButton {
   protected readonly on = voiceOn;

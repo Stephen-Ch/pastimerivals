@@ -12,17 +12,22 @@
         @let compact = shortScreen() && mine().length > 0;
         <h1 #stepTitle tabindex="-1" [class.sr-only]="compact">Last Licks</h1>
         @if (!compact) {
-          <p class="how">Pick a pitcher and a batting order from any season. One inning: their hitters bat first, then yours. Most runs wins.</p>
+          <p class="how">Manage a 3-inning game: draft a team, then make the calls. Or pick your own team for one quick inning. In both, their hitters bat first, then yours.</p>
           <button type="button" class="link small how-link" (click)="openInfo('how')">How the sim works</button>
         }
         <!-- Always rendered, so its "results waiting" status line exists before its text arrives (screen readers announce it). -->
         <pr-games-list [list]="mineOrdered()" [waiting]="mineWaiting()" (open)="openMine($event)" />
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
-      <div class="actions even">
-        <button class="primary big" type="button" (click)="startPicking('cpu')">Play the computer</button>
-        <button class="primary big" type="button" (click)="startPicking('create')">Challenge a friend</button>
+      <div class="actions ways">
+        <button class="primary big" type="button" (click)="startManager()">Manage a game</button>
+        <button type="button" (click)="startPicking('cpu')">Quick inning</button>
+        <button type="button" (click)="startPicking('create')">Challenge a friend</button>
       </div>
+    }
+
+    @case ('draft') {
+      <pr-draft [manifest]="manifest()" [level]="levelNames[savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" />
     }
 
     @case ('intro') {
@@ -254,6 +259,15 @@
       <pr-scoreboard [look]="parkLook() ?? '1990'" [names]="boardNames()" [short]="boardShort()" [scores]="boardScores(sc)" [count]="boardCount()"
                      [outs]="isInningGame() ? diamond().outs : null" [bases]="isInningGame() ? boardBases() : null"
                      [pills]="boardPills()" [batting]="boardBatting()" />
+      @if (cardShown()) {
+        <!-- Road to 9, 1A: the manager's call takes the at-bat's place; the scoreboard stays. -->
+        <main class="flex call-main">
+          <h1 #stepTitle tabindex="-1" class="sr-only">Your call</h1>
+          <pr-call-card [call]="managerCall()!" [busy]="busy()" [since]="since()" (answer)="answerCall($event)" />
+          @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+          @if (resumed()) { <button type="button" class="link small" (click)="newManagerGame()">Start a new game</button> }
+        </main>
+      } @else {
       @if (sideText(); as st) { <p class="side-line" [attr.aria-hidden]="st === sideBlank ? 'true' : null">{{ st }}</p> }
       @if (announcer()) { <p class="pbp-row" aria-live="polite">{{ pbpLine() }}</p> }
       <main class="flex scene-wrap">
@@ -274,6 +288,7 @@
                 <div sceneBelow class="ll-below">
                   @if (baseText()) { <p class="ll-base" aria-hidden="true">{{ baseText() }}</p> }
                   @if (halfCard()) { <p class="ll-half">{{ halfCard() }}</p> }
+                  @if (changeNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
                   @if (extraNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
                   @if (nextAtBat(); as n) {
                     @let tag = isInningGame() ? ownTag(n.battingSide) : '';
@@ -291,7 +306,9 @@
             @if (pbpRecap().length) { <p class="base-line">{{ pbpRecap().join(' ') }}</p> }
             @else if (baseText()) { <p class="base-line">{{ baseText() }}</p> }
             @if (halfCard()) { <p class="half-card">{{ halfCard() }}</p> }
-            @if (revealed() === 0) { <p class="note">@if (isInningGame()) { One inning. Tied? Up to 3 extra. }Tap Pitch to see each at-bat.@if (llArt()) { <span class="ll-art" (prArtNoteSeen)="artNoteSeen()" [prArtNotePaused]="!!info()"> {{ artShort }}</span> }</p> }
+            @if (changeNote(); as x) { <p class="half-card" role="status">{{ x }}</p> }
+            @if (resumed()) { <p class="note">Your game is where you left it. <button type="button" class="link small" (click)="newManagerGame()">Start a new game</button></p> }
+            @if (revealed() === 0) { <p class="note">@if (managed()) { 3 innings. Tied? Up to 6 extra. } @else if (isInningGame()) { One inning. Tied? Up to 3 extra. }Tap Pitch to see each at-bat.@if (llArt()) { <span class="ll-art" (prArtNoteSeen)="artNoteSeen()" [prArtNotePaused]="!!info()"> {{ artShort }}</span> }</p> }
             @if (nextAtBat(); as n) {
               <p class="muted">{{ isInningGame() ? halfLabel(n.inning ?? 1, n.battingSide) + ' · ' + batsLine(n.battingSide) : roundLabel(n) + ' · ' + sideName(n.battingSide) + ' batting' }}</p>
               <p class="call">{{ n.batter.name }} <span class="muted">{{ n.batter.year }}</span></p>
@@ -303,9 +320,14 @@
         }
       </main>
       <div class="actions">
-        <button class="primary big" type="button" (click)="pitch()" [disabled]="!!scene() || !nextAtBat() || loadingArt()">{{ loadingArt() ? 'Loading art' : 'Pitch' }}</button>
-        <button type="button" class="link small skip-link" (click)="skipToFinal()">Skip to final</button>
+        @if (managerCall() && !nextAtBat() && !scene()) {
+          <button class="primary big wide" type="button" (click)="openCard()">Make the call</button>
+        } @else {
+          <button class="primary big" type="button" (click)="pitch()" [disabled]="!!scene() || !nextAtBat() || loadingArt()">{{ loadingArt() ? 'Loading art' : 'Pitch' }}</button>
+          <button type="button" class="link small skip-link" (click)="skipToFinal()">{{ managerCall() ? 'Skip to my next call' : 'Skip to final' }}</button>
+        }
       </div>
+      }
     }
 
     @case ('final') {
@@ -361,6 +383,7 @@
           </div>
         }
         @if (deco().unknown) { <button type="button" class="link small" (click)="reload()">Refresh for the latest version</button> }
+        @if (unsaved()) { <p class="note">You reached today's limit of saved games, so this one is not kept.</p> }
         @if (note()) { <p class="note" role="status">{{ note() }}</p> }
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
@@ -372,13 +395,13 @@
           <div class="actions three">
             <button class="primary big" type="button" (click)="sameTeamAgain(gameLevel() + 1)" [disabled]="busy()">Next: {{ levelNames[gameLevel() + 1] }}</button>
             <button type="button" (click)="newTeamSameLevel()">New team</button>
-            <button type="button" (click)="shareResult()">Share the game</button>
+            @if (!unsaved()) { <button type="button" (click)="shareResult()">Share the game</button> }
           </div>
         } @else {
           <div class="actions three">
             <button class="primary big" type="button" (click)="newTeamSameLevel()">New team</button>
             <button type="button" (click)="sameTeamAgain()" [disabled]="busy()">Same team again</button>
-            <button type="button" (click)="shareResult()">Share the game</button>
+            @if (!unsaved()) { <button type="button" (click)="shareResult()">Share the game</button> }
           </div>
         }
       } @else {

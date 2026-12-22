@@ -3,6 +3,7 @@
 import { BrowserContext, Route } from '@playwright/test';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
+import { MG_CALLS, MG_DRAFT, MG_VIEW, mgView } from '../src/app/manager-fixture';
 
 export const ORIGIN = 'http://pr.test';
 const DIST = join(__dirname, '..', 'dist', 'app', 'browser');
@@ -37,6 +38,12 @@ const STUBS: [RegExp, (route: Route, url: URL, fixture: Fx) => Promise<void>][] 
   [/^\/api\/challenges\/mine$/, (r, _u, fixture) => json(r, fixture('mine.json'))],   // plan 69: swap for mine-status.json
   [new RegExp(`^/api/challenges/${LL_CODE}$`), (r, _u, fixture) => json(r, fixture('challenge-inning.json'))],
   [new RegExp(`^/api/challenges/${LL_CODE}/`), r => r.fulfill({ status: 204 })],
+  [/^\/api\/challenges\/draft$/, r => json(r, JSON.stringify(MG_DRAFT))],   // road to 9: the recorded manager game; token tN = question N
+  [/^\/api\/challenges\/computer\/(start|call)$/, r => {
+    const token = (r.request().postDataJSON() as { token?: string }).token, k = token ? Number(token.slice(1)) + 1 : 0;
+    return json(r, JSON.stringify(k < MG_CALLS.length ? { token: 't' + k, call: MG_CALLS[k], view: mgView(k), key: null, saved: false } : { token: null, call: null, view: MG_VIEW, key: 'k'.repeat(43), saved: true }));
+  }],
+  [new RegExp(`^/api/challenges/${MG_VIEW.code}$`), r => json(r, JSON.stringify(MG_VIEW))],
   [/^\/api\/challenges(\/.*)?$/, r => json(r, '{}', 404)],
   [/^\/api\/feedback(\/.*)?$/, r => r.fulfill({ status: 204 })],
 ];
