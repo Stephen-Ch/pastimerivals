@@ -10,22 +10,34 @@
         @if (recordLine(); as x) { <button type="button" class="link rec-link" (click)="step.set('record')">{{ x }} ›</button> }</header>
       <main class="flex">
         <!-- Plan 69 A1: on short screens, while the games list shows, the title is for screen readers only and the intro is not rendered. -->
-        @let compact = shortScreen() && mine().length > 0;
+        @let compact = shortScreen() && mineOrdered().length > 0;
         <h1 #stepTitle tabindex="-1" [class.sr-only]="compact">Last Licks</h1>
         @if (!compact) {
           <p class="how">Manage a 3-inning game: draft a team, then make the calls. Or pick your own team for one quick inning. In both, their hitters bat first, then yours.</p>
           <button type="button" class="link small how-link" (click)="openInfo('how')">How the sim works</button>
         }
         <!-- Always rendered, so its "results waiting" status line exists before its text arrives (screen readers announce it). -->
-        <pr-games-list [list]="mineOrdered()" [waiting]="mineWaiting()" [result]="resultOf" (open)="openMine($event)" />
+        <pr-games-list [list]="mineOrdered()" [waiting]="mineWaiting()" [result]="resultOf" [friend]="friendWords" (open)="openMine($event)" />
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       <div class="actions ways">
         <button type="button" (click)="startDaily()">{{ todayWords() }}</button>
         <button class="primary big" type="button" (click)="startManager()">Manage a game</button>
         <button type="button" (click)="startPicking('cpu')">Quick inning</button>
-        <button type="button" (click)="startPicking('create')">Challenge a friend</button>
+        <button type="button" (click)="startFriend()">Challenge a friend</button>
       </div>
+    }
+
+    @case ('friend') {
+      <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button></header>
+      <main class="flex">
+        <h1 #stepTitle tabindex="-1" class="call">Challenge a friend</h1>
+        <p class="how">Make your team, then send the link. Your friend makes theirs, and you both watch the same game.</p>
+        <div class="kinds">
+          <button type="button" class="kind best" (click)="draftFriend('create')"><span class="three" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span><strong>Draft a team, 3 innings</strong><span>Eleven quick picks, each one of three cards. You choose who pitches each inning.</span></button>
+          <button type="button" class="kind" (click)="startFresh('friend')"><strong>Pick anyone, 1 inning</strong><span>Any player from any season, picked by name.</span></button>
+        </div>
+      </main>
     }
 
     @case ('record') {
@@ -54,16 +66,21 @@
     }
 
     @case ('draft') {
-      @for (k of [draftN()]; track k) { <pr-draft [day]="day()" [manifest]="manifest()" [level]="levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (quick)="startFresh('cpu')" (leave)="leave()" (stale)="startDaily(false)" /> }
+      @for (k of [draftN()]; track k) { <pr-draft [friend]="draftId()" [invited]="invited()" [day]="day()" [manifest]="manifest()" [level]="drafted() ? '' : levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (lock)="lockDraft($event.picks, $event.plan)" (quick)="startFresh('cpu')" (leave)="leaveDraft()" (stale)="startDaily(false)" /> }
     }
 
     @case ('intro') {
       <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button></header>
       <main class="flex">
         <h1 #stepTitle tabindex="-1" class="call">{{ sideLabel(0) }} challenged you</h1>
+        @if (view()?.drafted) { <span class="three" aria-hidden="true">@for (p of poster; track p.id) { <pr-face [manifest]="manifest()" [player]="p" [pitching]="$first" /> }</span> }
         @if (canReport(0)) { <button type="button" class="link small report" (click)="reportName(0)">Report name</button> }
         @if (reportNote()) { <p class="note" role="status">{{ reportNote() }}</p> }
-        @if (inning()) {
+        @if (view()?.drafted) {
+          <p class="how">A 3-inning game. Draft your team: a pitcher, nine batters and a bullpen, each time one of three cards. Then say who pitches each inning.
+            You bat first. You won't see their team until the game.</p>
+          <p class="note">Designated hitter for both teams.{{ view()?.era?.runnerOnSecond ? ' Extra innings start with a runner on second.' : '' }}</p>
+        } @else if (inning()) {
           <p class="how">Last Licks. Pick a pitcher and a batting order from any season. You won't see their team until the game.
             One inning: your hitters bat until 3 outs, then theirs. Most runs wins.</p>
           <p class="note">{{ rulesLine() }}</p>
@@ -75,8 +92,13 @@
         @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       </main>
       <div class="actions">
+        @if (view(); as v) { @if (v.drafted) {
+          @if (v.lastTeam) { <button class="primary big" type="button" (click)="sameTeam('accept')" [disabled]="busy()">{{ busy() ? 'Starting' : 'Same team as last time' }}</button> }
+          <button [class.primary]="!v.lastTeam" [class.big]="!v.lastTeam" [class.wide]="!v.lastTeam" type="button" (click)="acceptPick(false)" [disabled]="busy()">{{ v.lastTeam ? 'Draft a new team' : 'Draft your team' }}</button>
+        } @else {
         <button class="primary big" type="button" (click)="acceptPick(false)">Pick your team</button>
         @if (!handPicked()) { <button type="button" (click)="acceptPick(true)" [disabled]="busy()">Quick pick</button> }
+        } }
       </div>
     }
 
@@ -257,9 +279,10 @@
         <p class="note">Expires in {{ view() ? hoursLeft(view()!) : '' }}.</p>
         @if (view()?.yourPicks; as picks) {
           <h2 class="sub">Your team@if (view()?.creatorTeam) { : {{ sideLabel(0) }} }</h2>
-          <ul class="team">
-            @for (s of picks; track s.slot) { <li><span class="muted">{{ s.slot === 0 ? 'Pitcher' : view()?.mode === 'inning' ? ordinal(s.slot) : 'Batter ' + s.slot }}</span> {{ s.choices[0].name }} {{ s.choices[0].year }}</li> }
+          <ul class="team" [class.two]="view()?.drafted">
+            @for (s of picks; track s.slot) { <li><span class="muted">{{ s.slot === 0 ? 'Pitcher' : s.slot > 9 ? 'Bullpen' : view()?.mode === 'inning' ? ordinal(s.slot) : 'Batter ' + s.slot }}</span> {{ view()?.drafted ? lastName(s.choices[0].name) : s.choices[0].name }} {{ s.choices[0].year }}</li> }
           </ul>
+          @if (planNames(); as p) { <p class="note"><strong>Pitching, innings 1 to 3:</strong> {{ p }}</p> }
         }
         @if (privateLink()) {
           <div class="private">
@@ -315,7 +338,7 @@
                 <div sceneBelow class="ll-below">
                   @if (baseText()) { <p class="ll-base" aria-hidden="true">{{ baseText() }}</p> }
                   @if (halfCard()) { <p class="ll-half">{{ halfCard() }}</p> }
-                  @if (changeNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
+                  @if (pitchNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
                   @if (extraNote(); as x) { <p class="ll-extra" role="status">{{ x }}</p> }
                   @if (nextAtBat(); as n) {
                     @let tag = isInningGame() ? ownTag(n.battingSide) : '';
@@ -333,7 +356,7 @@
             @if (pbpRecap().length) { <p class="base-line">{{ pbpRecap().join(' ') }}</p> }
             @else if (baseText()) { <p class="base-line">{{ baseText() }}</p> }
             @if (halfCard()) { <p class="half-card">{{ halfCard() }}</p> }
-            @if (changeNote(); as x) { <p class="half-card" role="status">{{ x }}</p> }
+            @if (pitchNote(); as x) { <p class="half-card" role="status">{{ x }}</p> }
             @if (resumed()) { <p class="note">Your game is where you left it. <ng-container [ngTemplateOutlet]="another" /></p> }
             @if (revealed() === 0) { <p class="note">@if (managed()) { 3 innings. Tied? Up to 6 extra. } @else if (isInningGame()) { One inning. Tied? Up to 3 extra. }Tap Pitch to see each at-bat.@if (llArt()) { <span class="ll-art" (prArtNoteSeen)="artNoteSeen()" [prArtNotePaused]="!!info()"> {{ artShort }}</span> }</p> }
             @if (nextAtBat(); as n) {
@@ -362,7 +385,8 @@
       <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button><button type="button" class="link" (click)="watchAgain()">Watch again</button></header>
       <pr-scoreboard [look]="parkLook() ?? '1990'" [names]="boardNames()" [short]="boardShort()" [scores]="boardScores(g?.totals ? [g.totals[0], g.totals[1]] : null)" [pills]="boardPills()" [final]="true" [winner]="boardWinner()" />
       <main class="flex">
-        <h1 #stepTitle tabindex="-1" class="call">{{ finalText() }}</h1>
+        <h1 #stepTitle tabindex="-1" class="call">@for (p of finalParts(); track $index) {<span [class.part]="$odd">{{ p }}</span>}</h1>
+        @if (seriesLine(); as x) { <p class="series">{{ x }}</p> }
         @if (announcer() && pbpFinal().length) { <p class="pbp-result">{{ pbpFinal().join(' ') }}</p> }
         @if (view()?.vsCpu && yourSide() === 0) {
           <p class="level-hint">{{ levelHint() }}</p>
@@ -385,7 +409,7 @@
           </table>
           @for (sd of [1, 0]; track sd) { @if (canReport(sd)) { <button type="button" class="link small report" [attr.aria-label]="'Report name: ' + sideLabel(sd)" (click)="reportName(sd)">Report name</button> } }
           @if (reportNote()) { <p class="note" role="status">{{ reportNote() }}</p> }
-          @if (g.notes.some(isClashNote)) { <p class="note">Both of you picked the same player. The challenger picked first, so a backup stepped in.</p> }
+          @if (g.notes.some(isClashNote)) { <p class="note">Both of you picked the same player. The challenger picked first, so {{ view()?.drafted ? 'another player' : 'a backup' }} stepped in.</p> }
           @if (g.notes.includes(capNote)) { <p class="note">{{ capNote }}</p> }
           <details class="all-plays"><summary>All plays</summary><div class="plays-card">
             @for (h of halvesList(); track h.label) {
@@ -446,8 +470,11 @@
       } @else {
         <div class="actions three">
           @if (note()) { <p class="note said" role="status">{{ note() }}</p> }
-          <button class="primary big send-result" type="button" (click)="shareResult()">{{ view()?.you === 'opponent' ? 'Send the result to ' + sideLabel(0) : 'Share the game' }}</button>
-          @if (yourSide() !== null && !view()?.vsCpu) { <button type="button" (click)="startPicking('rematch')">Rematch</button> }
+          <button class="primary big send-result" type="button" (click)="shareResult()">{{ view()?.drafted && yourSide() !== null ? 'Send the result' : view()?.you === 'opponent' ? 'Send the result to ' + sideLabel(0) : 'Share the game' }}</button>
+          @if (view()?.drafted && view()?.yourPlan && yourSide() !== null) {
+            <button type="button" (click)="sameTeam('rematch')" [disabled]="busy()">{{ busy() ? 'Making the link' : 'Rematch, same team' }}</button>
+            <button type="button" (click)="draftFriend('rematch')" [disabled]="busy()">New team</button>
+          } @else if (yourSide() !== null && !view()?.vsCpu) { <button type="button" (click)="startPicking('rematch')">Rematch</button> }
           @else { <button type="button" (click)="newChallenge()">Start your own</button> }
         </div>
       }
@@ -458,6 +485,7 @@
       <main class="flex">
         <h1 #stepTitle tabindex="-1" class="call">{{ closedText() }}</h1>
         @if (updateNeeded()) { <button type="button" class="primary" (click)="reload()">Refresh</button> }
+        @else if (inMyGames()) { <button type="button" class="primary" (click)="toMyGames()">Your games</button> }
         @else { <p class="how">You can start your own challenge and send it to a friend.</p> }
       </main>
       <div class="actions">

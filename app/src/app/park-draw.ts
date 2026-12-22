@@ -223,8 +223,15 @@ function runningMan(sheet: FielderSheet, color: string): HTMLCanvasElement | nul
   const [w, h] = sheet.cell, cv = document.createElement('canvas'), c = cv.getContext('2d');
   if (!c) return null;
   cv.width = w; cv.height = h;
+  // Road to 9, 3C: a dark outline under the drawing (which also closes any clear spots inside it), and a lighter wash, so he reads as a man and not a shadow.
+  const ink = document.createElement('canvas'), i = ink.getContext('2d')!;
+  ink.width = w; ink.height = h;
+  i.drawImage(img, FR.run * w, 0, w, h, 0, 0, w, h);
+  i.globalCompositeOperation = 'source-in'; i.fillStyle = INK; i.fillRect(0, 0, w, h);
+  const d = h / 70;
+  for (let a = 0; a < 8; a++) c.drawImage(ink, d * Math.cos(a * Math.PI / 4), d * Math.sin(a * Math.PI / 4));
   c.drawImage(img, FR.run * w, 0, w, h, 0, 0, w, h);
-  c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.8; c.fillStyle = color; c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 0.5; c.fillStyle = color; c.fillRect(0, 0, w, h);
   washed.set(key, cv);
   return cv;
 }

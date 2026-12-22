@@ -148,6 +148,9 @@ export function halves(game: CGame): { label: string; plays: CAtBat[] }[] {
 }
 
 export const CAP_NOTE = 'A half inning was stopped after 30 batters.';
+/** Road to 9, 3C: a sentence in pieces; every odd piece is a score ("4-2"), which must never break across two lines. */
+export const scoreParts = (t: string): string[] => t ? t.split(/(\d+-\d+)/) : [];
+
 export const isClashNote = (n: string) => n.includes('was picked by both sides');
 
 // ---- Lineup rules while the home side picks (plan 38 stage C, section 2) ----

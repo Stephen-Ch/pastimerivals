@@ -31,7 +31,7 @@ export class RecordSheet {
   protected readonly words = dayWords;
   protected readonly numbers = computed<[string, number][]>(() => {
     const r = this.record(), d = this.today(), best = bestStreak(r);
-    return [['Won', r.wins], ['Lost', r.losses], ...(r.ties ? [['Tied', r.ties] as [string, number]] : []), ...(best ? [['In a row', d ? streak(r, d) : 0], ['Best run', best]] as [string, number][] : [])];
+    return [['Won', r.wins], ['Lost', r.losses], ...(r.ties ? [['Tied', r.ties] as [string, number]] : []), ...(best ? [['Days in a row', d ? streak(r, d) : 0], ['Best run of days', best]] as [string, number][] : [])];
   });
   protected readonly top = computed(() => topPlayers(this.record(), 3));
   protected readonly days = computed(() => { const r = this.record(); return Object.keys(r.daily).sort().reverse().slice(0, 5).map(day => ({ day, text: dayResult(r.daily[day]) ?? (r.daily[day].state === 'lost' ? 'dropped' : 'not finished') })); });

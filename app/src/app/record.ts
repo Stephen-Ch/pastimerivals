@@ -83,6 +83,13 @@ export function resultWords(r: GameRecord, code: string): string | null {
   return g?.result && g.runs ? cap(`${VERB[g.result]} ${score(g.runs)}`) : null;
 }
 export const dayResult = (e: DailyEntry | null): string | null => e?.result && e.runs ? `${VERB[e.result]} ${score(e.runs)}` : null;
+/** The button to today's game: it says how the day went, once it is played. */
+export function todayWords(r: GameRecord, day: string | null): string {
+  const e = day ? openDay(r, day) : null;
+  return e?.state === 'done' ? `Today: ${dayResult(e) ?? 'done'}` : e?.state === 'open' || e?.state === 'saved' ? "Finish today's game" : "Today's game";
+}
+/** Today's date in the East, by this device's clock (only for words; the server decides which day it is). */
+export const easternDay = (now = new Date()): string | null => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now); } catch { return null; } };
 export function recordLine(r: GameRecord, today: string | null): string | null {
   if (!(r.wins + r.losses + r.ties)) return null;
   return [`Record ${r.wins}-${r.losses}${r.ties ? `-${r.ties}` : ''}`, today ? daysInARow(streak(r, today)) : ''].filter(Boolean).join(' · ');

@@ -13,14 +13,15 @@ function battingLine(plays: CAtBat[]): string {
   const runs = plays.reduce((n, a) => n + a.points, 0);
   const some = ([['hr', 'home run'], ['triple', 'triple'], ['double', 'double'], ['bb', 'walk'], ['hbp', 'hit by pitch']] as const)
     .flatMap(([o, w]) => { const n = count(o); return !n ? [] : n === 1 ? [w] : [o === 'hbp' ? `hit by ${n} pitches` : `${n} ${w}s`]; });
-  return [`${hits} for ${atBats}`, ...some, ...(runs ? [`${plural(runs, 'run')} in`] : [])].join(', ');
+  const words = [...(atBats ? [`${hits} for ${atBats}`] : []), ...some, ...(runs ? [`${plural(runs, 'run')} in`] : [])].join(', ');
+  return words && words[0].toUpperCase() + words.slice(1);
 }
 
 function pitchingLine(plays: CAtBat[]): string {
   const outs = plays.reduce((n, a) => n + outsOf(a), 0), k = plays.filter(a => a.outcome === 'k').length, runs = plays.reduce((n, a) => n + a.points, 0);
   const whole = Math.floor(outs / 3), part = outs % 3 ? `${outs % 3}/3` : '';
   const innings = `${[whole || '', part].filter(Boolean).join(' ') || 0} ${outs <= 3 && outs > 0 ? 'inning' : 'innings'}`;
-  return `${innings}, ${plural(k, 'strikeout')}, ${runs ? plural(runs, 'run') : 'no runs'}`;
+  return [innings, ...(k ? [plural(k, 'strikeout')] : []), runs ? plural(runs, 'run') : 'no runs'].join(', ');
 }
 
 export function heroOf(g: CGame | null | undefined): Hero | null {
@@ -36,6 +37,8 @@ export function heroOf(g: CGame | null | undefined): Hero | null {
     add(a.batter, a.battingSide, false, a.points + (on ? .5 : 0) + (a.outcome === 'hr' ? 1 : 0), a);
     add(a.pitcher, 1 - a.battingSide, true, .4 * outsOf(a) - 1.2 * a.points + (a.outcome === 'k' ? .1 : 0), a);
   }
-  const best = [...all.values()].sort((x, y) => Math.abs(y.score - x.score) > 1e-9 ? y.score - x.score : y.last - x.last)[0];
+  // A 1-0 win belongs to the pitcher, unless a hitter drove the run in with a hit.
+  const lone = Math.max(...g.totals) === 1 && Math.min(...g.totals) === 0 && !g.atBats.some(a => a.points && HITS.includes(a.outcome));
+  const best = [...all.values()].filter(x => !lone || x.pitching).sort((x, y) => Math.abs(y.score - x.score) > 1e-9 ? y.score - x.score : y.last - x.last)[0];
   return best ? { player: best.player, side: best.side, pitching: best.pitching, line: (best.pitching ? pitchingLine : battingLine)(best.plays) } : null;
 }

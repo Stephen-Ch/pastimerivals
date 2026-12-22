@@ -7,6 +7,8 @@ import { StartMode, ChallengeFlow } from './challenge';
 import { Feedback, feedbackDue } from './feedback';
 import { capi, type CMine } from './challenge-api';
 import { gamesLinkText, mediaSignal, waitingCount } from './game-status';
+import { loadGame } from './manager';
+import { easternDay, loadRecord, todayWords } from './record';
 import { PitchScene } from './pitch-scene';
 import { ERA_BOARD, lastName, Scoreboard, shortYear } from './scoreboard';
 import { SIDE_BLANK, sideRow } from './side-line';
@@ -53,7 +55,7 @@ export function challengeFromPath(path = typeof location !== 'undefined' ? locat
 /** Plan 27: ?vs=cpu or ?vs=friend on /c/new opens straight at the pitcher pick. Road to 9: ?vs=manager opens the draft. */
 export function vsFromSearch(search = typeof location !== 'undefined' ? location.search : ''): StartMode | null {
   const v = new URLSearchParams(search).get('vs');
-  return v === 'daily' || v === 'manager' || v === 'cpu' || v === 'friend' ? v : null;
+  return v === 'daily' || v === 'manager' || v === 'cpu' || v === 'friend' || v === 'invite' || v === 'draft' ? v : null;
 }
 
 /** Plan 29: where a visit came from (utm_source, else ref): lowercase letters, digits and dashes, max 30; else null. */
@@ -233,7 +235,10 @@ export class App {
   private readonly portrait = mediaSignal('(orientation: portrait)');
   protected readonly gamesLink = computed(() => gamesLinkText(this.myGames(), this.myWaiting(),
     this.smallPortrait() ? 'small' : this.portrait() ? 'portrait' : 'wide'));
-  private setMine(m: CMine[]) { this.myGames.set(m.length); this.myWaiting.set(waitingCount(m)); }
+  /** Road to 9, 3C: the button to today's game says how it went. */
+  protected readonly todayWords = signal(todayWords(loadRecord(), easternDay()));
+  /** A manager game left open on this device counts too: it is the first row of Your games. */
+  private setMine(m: CMine[]) { this.myGames.set(m.length + (loadGame()?.token ? 1 : 0)); this.myWaiting.set(waitingCount(m)); }
   /** Plan 38/39: info sheets (How the sim works, Simulate, About the art). */
   protected readonly info = signal<InfoKind | null>(null);
   /** Plan 76 A: the note's 1 s only counts while nothing covers it (picker, info sheet, Details/Sims/Why). */
@@ -248,7 +253,7 @@ export class App {
     this.throwToken++;   // plan 50C
     this.overlay.set(null); this.pending.set(null); this.info.set(null); this.replaying.set(false);
     this.playPushed = false; this.overlayPushed = false;   // plan 39 X1: the next Pitch pushes its own entry
-    this.screen.set('matchup');
+    this.screen.set('matchup'); this.todayWords.set(todayWords(loadRecord(), easternDay()));
     if (!this.matchup() && !this.busy() && this.pick()) this.load();
     capi.mine().then(m => this.setMine(m)).catch(() => undefined);
   }

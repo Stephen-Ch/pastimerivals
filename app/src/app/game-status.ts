@@ -3,6 +3,7 @@ import type { CMine } from './challenge-api';
 
 /** Plan 69: one status line per "Your games" row. Computer games (stage null) keep their old words. */
 export function stageWords(m: CMine): string {
+  if (m.status === 'playing') return 'Your turn';   // road to 9, 3C: a manager game not finished on this device
   switch (m.stage) {
     case 'expired_late': return 'Expired · your friend tried to open it late · Send a new one';
     case 'expired': return 'Expired · Send a new one';

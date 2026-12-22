@@ -36,11 +36,15 @@ export interface CView {
    *  and 4 suggestions for a friend who can claim it (the first is the default). */
   creatorTeam?: string | null; opponentTeam?: string | null; creatorShort?: string | null; opponentShort?: string | null;
   creatorTyped?: boolean; opponentTyped?: boolean; teamChoices?: string[] | null;
+  /** Road to 9, 3A: a 3-inning friend game with drafted teams; your own pitching plan; your team of the last game (on a rematch sent to you). */
+  drafted?: boolean; yourPlan?: number[] | null; lastTeam?: { picks: CSlot[]; plan: number[] } | null;
 }
 export type CStage = 'expired_late' | 'expired' | 'result' | 'done' | 'picking' | 'opened' | 'sent' | 'unsent' | 'you_played' | 'rematch_for_you';
 /** Plan 69: stage (null for computer games, missing from older servers) and rematchSent drive the status words. */
 export interface CMine { code: string; you: 'creator' | 'opponent'; creatorName: string; opponentName: string | null; createdUtc: string; status: string; vsCpu: boolean; mode?: GameMode;
-  stage?: CStage | null; rematchSent?: boolean; creatorTeam?: string | null; opponentTeam?: string | null; }
+  stage?: CStage | null; rematchSent?: boolean; creatorTeam?: string | null; opponentTeam?: string | null;
+  /** 3B: the same number for the same other player, within one reply; null against the computer or with nobody yet. */
+  rival?: number | null; }
 export interface CClash { creatorName: string; clashes: { slot: number; id: string; name: string }[]; }
 /** Plan 79: teams = 4 team name suggestions (first = default); typedNames = the 79-A1 switch. */
 export interface CMe { nickname: string | null; choices: string[]; teams?: string[]; typedNames?: boolean;
@@ -119,7 +123,9 @@ async function ping(code: string, step: 'sent' | 'picking' | 'told'): Promise<vo
   } catch { /* counting is best effort */ }
 }
 
-export interface PickBody { picks: { slot: number; choices: { id: string; year: number }[] }[]; nickname?: string; turnstile?: string; level?: number; deco?: number; mode?: GameMode;
+export interface PickBody { picks: { slot: number; choices: { id: string; year: number }[] }[]; nickname?: string; turnstile?: string; level?: number; deco?: number; mode?: GameMode | 'draft3';
+  /** 3A: who pitches innings 1 to 3 (places 0 and 10 to 12). */
+  plan?: number[];
   /** Plan 79: the team name (a suggestion, a stored name on a rematch, or a typed name). */
   team?: string;
   /** 2A: the daily game of this date. */
@@ -159,7 +165,7 @@ export const capi = {
   create: (b: PickBody) => send<{ code: string; key: string }>('POST', '/api/challenges', b),
   lock: (code: string, b: PickBody) => send<{ key: string; view: CView }>('POST', `/api/challenges/${encodeURIComponent(code)}/lock`, b),
   computer: (b: PickBody) => send<{ code: string; key: string; view: CView }>('POST', '/api/challenges/computer', b),
-  draft: (daily = false) => get<DraftOffer>(`/api/challenges/draft${daily ? '?daily=true' : ''}`),
+  draft: (daily = false, friend: string | null = null) => get<DraftOffer>(`/api/challenges/draft${daily ? '?daily=true' : friend ? `?friend=${encodeURIComponent(friend)}` : ''}`, friend ?? undefined),
   managerStart: (b: PickBody) => send<ManagerReply>('POST', '/api/challenges/computer/start', b),
   managerCall: (token: string, answer: number) => send<ManagerReply>('POST', '/api/challenges/computer/call', { token, answer }),
   rematch: (code: string, b: PickBody) => send<{ code: string; key: string }>('POST', `/api/challenges/${encodeURIComponent(code)}/rematch`, b),

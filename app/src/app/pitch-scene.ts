@@ -897,7 +897,7 @@ export class PitchScene {
     inject(DestroyRef).onDestroy(() => { clearTimeout(this.timer); this.clearFrames(); this.ro?.disconnect(); });
     afterRenderEffect(() => this.watchStage());
     afterRenderEffect(() => this.paintBackdrops());
-    this.timer = setTimeout(() => (prefersReducedMotion() ? this.finish() : this.next()), 0);
+    this.timer = setTimeout(() => (this.held() ? this.still() : prefersReducedMotion() ? this.finish() : this.next()), 0);
   }
 
   private clearFrames() {
@@ -1037,6 +1037,9 @@ export class PitchScene {
     this.parkWord.set(null);
     if (this.frame().fx.word) this.frame.update(f => ({ ...f, fx: { ...f.fx, word: undefined } }));
   }
+
+  /** Road to 9, 3C: opened again as a held result (the manager's card was in its place): the last picture at once, nothing replayed or said again. */
+  private still() { this.finished = true; this.showFinal(); this.holdPlate(); }
 
   /** Ends the scene once, whether by timer or the Skip button (or reduced motion: skipped). */
   finish(skipped = true) {

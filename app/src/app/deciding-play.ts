@@ -1,6 +1,7 @@
 // Plan 79 E (planning/79-FRICTION-PLAN.md v3): Last Licks ends on its biggest moment, a "deciding play" card above the line score.
 import { Component, computed, input } from '@angular/core';
 import type { CAtBat, CGame } from './challenge-api';
+import { scoreParts } from './inning';
 import { lastName } from './scoreboard';
 
 /** Index of the deciding play: the play that put the winner ahead for good (the go-ahead play the loser never answered).
@@ -82,12 +83,13 @@ export function decidingCard(g: CGame | null | undefined, you: number | null, na
   template: `@if (card(); as c) {
     <section class="dp" [style.border-left-color]="color()(c.side)" aria-label="Deciding play">
       <p class="dp-word">{{ c.word }}</p>
-      <p class="dp-line">{{ c.line }}</p>
+      <p class="dp-line">@for (p of scoreParts(c.line); track $index) {<span [class.nb]="$odd">{{ p }}</span>}</p>
     </section>
   }`,
   styleUrl: './deciding-play.css',
 })
 export class DecidingPlay {
+  protected readonly scoreParts = scoreParts;
   readonly game = input<CGame | null>(null);
   readonly you = input<number | null>(null);
   readonly name = input<(side: number) => string>(s => String(s));

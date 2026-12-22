@@ -36,6 +36,15 @@ describe('road to 9, 2D: hero', () => {
     const h = heroOf(game(0, [ab(0, 'm', 'oip', 1, 1, 'awayP', { sacFly: true, outType: 'fly' }), ab(0, 'm', 'oip', 1, 0, 'awayP', { outType: 'error' }), ab(0, 'm', 'bb', 1), ab(0, 'm', 'double', 2)]))!;
     expect(h.line).toBe('1 for 2, double, walk, 5 runs in');
   });
+  it('3C: a batter who only walked is never "0 for 0"', () => {
+    expect(heroOf(game(0, [ab(0, 'eye', 'bb', 1), ab(0, 'eye', 'bb', 1)]))!.line).toBe('2 walks, 2 runs in');
+    expect(heroOf(game(0, [ab(0, 'eye', 'bb', 2)]))!.line).toBe('Walk, 2 runs in');
+  });
+  it('3C: a 1-0 win goes to a pitcher unless a hit drove the run in', () => {
+    const shared = [ab(1, 'a', 'k', 0, 1, 'p1'), ab(1, 'b', 'oip', 0, 1, 'p2')];
+    expect(heroOf(game(0, [...shared, ab(0, 'fly', 'oip', 1, 1, 'awayP', { sacFly: true })]))!.player.id).toBe('p1');
+    expect(heroOf(game(0, [...shared, ab(0, 'hit', 'single', 1)]))!.player.id).toBe('hit');
+  });
   it('no plays: no hero; the recorded game: Hendrick, who ended it', () => {
     expect(heroOf(game(-1, []))).toBeNull(); expect(heroOf(null)).toBeNull();
     const h = heroOf(MG_VIEW.game)!;

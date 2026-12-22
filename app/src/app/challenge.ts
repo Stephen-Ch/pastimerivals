@@ -5,7 +5,7 @@ import { api, FeaturedItem, PlayerHit, SEASON_KIND_TEXT, SeasonItem, seasonKind,
 import { ArtManifest, CfArt, cfArt, eraOf, fielderArt, ParkLook, parkLookOf, preloadImages, SideArt, sideArt, WindupArt, windupArt } from './art';
 import { SIDE_BLANK, sideNameLine, sideRow } from './side-line';
 import { callFor, countFor, hitsFrom, label, resolveDeco } from './logic';
-import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, playLabel, rowsKey, sitOut, shortName } from './inning';
+import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, playLabel, rowsKey, scoreParts, sitOut, shortName } from './inning';
 import { PitchScene, SceneCue } from './pitch-scene';
 import { ERA_BOARD, lastName, Scoreboard } from './scoreboard';
 import { announcerOn } from './announcer-setting';
@@ -21,22 +21,23 @@ import { CallCard } from './call-card';
 import { DailyDone, RecordSheet } from './daily-card';
 import { Face } from './face';
 import { HeroCard } from './hero-card';
-import { DailyEntry, dailyShare, dayOfGame, dayResult, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak } from './record';
+import { DailyEntry, dailyShare, dayOfGame, dayWords, dropDay, finishGame, forgetDay, loadRecord, openDay, recordLine, resultWords, saveDay, startGame, streak, todayWords } from './record';
 import { Draft } from './draft';
 import { isManagerGame, keepDraft, keepGame, keepTeam16, loadGame, newestOf, sinceText, takenOut } from './manager';
 import { awayHome, boardOrder, headerParts, ownTag, sideColor, TEAM_BLUE } from './team';
 import {
-  CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, ManagerCall, ManagerReply, saveKey, setWatched, takeKeyFromHash, toBody, watched,
+  CAtBat, capi, CEra, ChallengeError, CClash, CMine, CPlayer, CSlot, CView, GameMode, keyFor, links, ManagerCall, ManagerReply, PickBody, saveKey, setWatched, takeKeyFromHash, toBody, watched,
 } from './challenge-api';
 import { mediaSignal, orderMine, waitingCount } from './game-status';
 import { GamesList } from './games-list';
+import { dropFriendDraft, friendGames, friendWords, nowPitching, saveFriendGame, seriesWith, seriesWords } from './friend';
 import { DecidingPlay } from './deciding-play';
 import { checkKept, dropTeam, keepTeam, loadTeam, teamKey } from './team-keep';
 import { canReport, cleanTyped, shortLabel, sideLabel, typedLocalOk } from './team-names';
 
 /** Road to 9: how a new game opens (?vs= on /c/new). */
-export type StartMode = 'daily' | 'manager' | 'cpu' | 'friend';
-type Step = 'loading' | 'home' | 'record' | 'daily' | 'draft' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
+export type StartMode = 'daily' | 'manager' | 'cpu' | 'friend' | 'invite' | 'draft';
+type Step = 'loading' | 'home' | 'friend' | 'record' | 'daily' | 'draft' | 'intro' | 'pick' | 'review' | 'shared' | 'waiting' | 'play' | 'final' | 'closed';
 type Mode = 'create' | 'accept' | 'rematch' | 'cpu';
 
 export const SLOT_NAMES = ['Your pitcher', 'Batter 1', 'Batter 2', 'Batter 3'];
@@ -133,7 +134,21 @@ export class ChallengeFlow {
   protected readonly closedText = signal('');
   protected readonly mine = signal<CMine[]>([]);
   /** Plan 69: status order; the list itself (pr-games-list) pages by what fits. */
-  protected readonly mineOrdered = computed(() => orderMine(this.mine()));
+  protected readonly mineOrdered = computed(() => [...this.openRow(), ...orderMine(this.mine())]);
+  /** Road to 9, 3C: a manager game not finished on this device is not on the server's list; it goes first. */
+  private readonly openRow = signal<CMine[]>([]);
+  // ---- Road to 9, 3A and 3B: 3-inning friend games with drafted teams ----
+  /** The team being picked, or the game on screen, is a drafted one. */
+  protected readonly drafted = signal(false);
+  /** Whose draft is on screen: "new", the code of the game you were invited to, or "rematch:" and a code; null = a manager game. */
+  protected readonly draftId = computed(() => { const m = this.mode(), c = this.current(); return !this.drafted() ? null : m === 'create' ? 'new' : !c ? null : m === 'rematch' ? `rematch:${c}` : c; });
+  protected readonly invited = computed(() => this.drafted() && this.mode() === 'accept' ? { runner: !!this.view()?.era?.runnerOnSecond } : null);
+  private readonly seenFriends = signal(friendGames());
+  protected readonly friendWords = (m: CMine) => friendWords(this.mine(), m, this.seenFriends());
+  /** "You lead 2-1" on the final screen of a friend game, once two games between you are known here. */
+  protected readonly seriesLine = computed(() => { const c = this.current(), s = c && this.yourSide() !== null && !this.view()?.vsCpu ? seriesWith(this.mine(), c, this.seenFriends()) : null; return s ? seriesWords(s) : null; });
+  /** Closed screen: the game to look for is in Your games. */
+  protected readonly inMyGames = signal(false);
   protected readonly mineWaiting = computed(() => waitingCount(this.mine()));
   /** Plan 69 A1: short screens (same queries as home.css / the A1 plan). */
   protected readonly shortScreen = mediaSignal('(orientation: portrait) and (max-height: 640px), (orientation: landscape) and (max-height: 500px)');
@@ -298,6 +313,8 @@ export class ChallengeFlow {
   private readonly lastScheduled = computed(() => this.game()?.scheduledInnings ?? 1);
   /** "Jason Motte comes in to pitch for ...", until the next pitch. */
   protected readonly changeNote = signal<string | null>(null);
+  /** 3A: the change you made, or in a drafted friend game the change someone planned. */
+  protected readonly pitchNote = computed(() => this.changeNote() ?? (this.view()?.drafted ? nowPitching(this.game(), this.revealed()) : null));
   /** The plays skipped on the way to the card, in short words. */
   protected readonly since = signal('');
   /** This game was already going when the screen opened: offer a way out of it. */
@@ -318,8 +335,7 @@ export class ChallengeFlow {
   /** The game on screen is yesterday's: today's is waiting. */
   protected readonly dayPassed = computed(() => { const d = this.day(), t = this.today(); return !!d && !!t && d < t && !openDay(this.record(), t); });
   protected readonly todayWords = computed(() => {
-    const d = this.today(), e = d ? openDay(this.record(), d) : null;
-    return e?.state === 'done' ? `Today: ${dayResult(e) ?? 'done'}` : e?.state === 'open' || e?.state === 'saved' ? "Finish today's game" : "Today's game";
+    return todayWords(this.record(), this.today());
   });
   /** A game left open on this device is today's (or yesterday's) one try: dropping it gives the day up. */
   protected readonly openDaily = computed(() => { this.openGame(); this.day(); this.step(); return !!loadGame()?.day; });
@@ -348,7 +364,7 @@ export class ChallengeFlow {
   }
   /** A new number = a fresh draft screen. */
   protected readonly draftN = signal(0);
-  protected draftDaily() { this.draftN.update(n => n + 1); this.dropOpen(); this.openGame.set(false); this.mode.set('cpu'); this.gameMode.set('inning'); this.step.set('draft'); }
+  protected draftDaily() { this.draftN.update(n => n + 1); this.dropOpen(); this.openGame.set(false); this.drafted.set(false); this.mode.set('cpu'); this.gameMode.set('inning'); this.step.set('draft'); }
 
   protected async shareDaily() {
     const day = this.day(), g = this.step() === 'final' ? this.game() : null, kept = day ? openDay(this.record(), day) : null;
@@ -367,6 +383,7 @@ export class ChallengeFlow {
     this.current.set(null); this.error.set(null); this.note.set(null); this.unsaved.set(false); this.openGame.set(false); this.day.set(null);
     this.mode.set('cpu'); this.gameMode.set('inning');
     const kept = loadGame();
+    this.drafted.set(false);
     if (kept) {
       this.clearPlay(); this.day.set(kept.day ?? null);
       this.managerToken = kept.token; this.managerCall.set(kept.call); this.view.set(kept.view); this.unsaved.set(!kept.token);
@@ -481,6 +498,9 @@ export class ChallengeFlow {
     return g.winner === you ? 'You win!' : 'You lose';
   });
 
+  /** The headline in pieces, so a score never breaks across two lines. */
+  protected readonly finalParts = computed(() => scoreParts(this.finalText()));
+
   constructor() {
     effect(() => {
       const code = this.current();
@@ -542,6 +562,7 @@ export class ChallengeFlow {
       if (this.step() !== 'final' || !v) return;
       untracked(() => {
         finishGame(v, !this.unsaved()); this.refreshRecord();
+        if (!v.vsCpu && this.yourSide() !== null) { saveFriendGame(v); this.seenFriends.set(friendGames()); capi.mine().then(m => this.mine.set(m)).catch(() => undefined); }
         if (this.day()) capi.me().then(m => this.today.set(m.day ?? this.today())).catch(() => undefined);   // midnight may have passed
       });
     });
@@ -566,6 +587,8 @@ export class ChallengeFlow {
     if (c) await this.open(c);
     else if (vs === 'manager') this.startManager(false);
     else if (vs === 'daily') await this.startDaily(false);
+    else if (vs === 'invite') this.startFriend(false);
+    else if (vs === 'draft') this.draftFriend('create', false);
     else if (vs) this.startFresh(vs, false);
     else await this.home();
   }
@@ -573,6 +596,7 @@ export class ChallengeFlow {
   /** Plan 27: a new game straight at the pitcher pick (from Home, "Start your own", or "Play the computer while you wait"). */
   protected startFresh(vs: 'cpu' | 'friend', push = true) {
     this.managerCall.set(null); this.managerToken = null; this.resumed.set(false); this.day.set(null);
+    this.drafted.set(false);
     if (push) { pushEntry('challenge', `/c/new?vs=${vs}`); }
     this.current.set(null); this.view.set(null); this.error.set(null); this.note.set(null);
     this.mode.set(vs === 'cpu' ? 'cpu' : 'create');
@@ -580,9 +604,50 @@ export class ChallengeFlow {
     this.resetTeam(); this.step.set('review');
   }
 
+  /** Road to 9, 3A: "Challenge a friend": a drafted team over 3 innings, or anyone for one inning. */
+  protected startFriend(push = true) {
+    if (push) pushEntry('challenge', '/c/new?vs=invite');
+    this.managerCall.set(null); this.managerToken = null; this.resumed.set(false); this.day.set(null);
+    this.current.set(null); this.view.set(null); this.error.set(null); this.note.set(null); this.inMyGames.set(false);
+    this.step.set('friend');
+  }
+  protected draftFriend(mode: 'create' | 'accept' | 'rematch', push = true) {
+    if (mode === 'create') {
+      if (push) pushEntry('challenge', '/c/new?vs=draft');
+      this.current.set(null); this.view.set(null); this.managerCall.set(null); this.managerToken = null;
+    }
+    this.day.set(null); this.error.set(null); this.note.set(null); this.pickedTeam.set(null);
+    this.mode.set(mode); this.gameMode.set('inning'); this.drafted.set(true); this.draftN.update(n => n + 1); this.step.set('draft');
+  }
+  protected leaveDraft() {
+    if (!this.drafted()) { this.leave(); return; }
+    this.error.set(null);
+    this.step.set(this.mode() === 'accept' ? 'intro' : this.mode() === 'rematch' ? 'final' : 'friend');
+  }
+  /** One tap: the same thirteen and the same plan, from the invitation or from the final screen. */
+  protected async sameTeam(mode: 'accept' | 'rematch') {
+    const v = this.view(), last = mode === 'accept' ? v?.lastTeam : v?.yourPicks && v.yourPlan ? { picks: v.yourPicks, plan: v.yourPlan } : null;
+    if (!last) return;
+    this.mode.set(mode); this.gameMode.set('inning'); this.drafted.set(true); this.pickedTeam.set(null);
+    if (mode === 'accept') void capi.funnel(v!.code, 'picking');
+    await this.lockDraft(last.picks, last.plan);
+  }
+  protected async lockDraft(picks: CSlot[], plan: readonly number[]) {
+    const id = this.draftId(), body: PickBody = { ...toBody(picks, this.nickname() ?? this.nickChoices()[0]), mode: 'draft3', plan: [...plan] }, team = this.team();
+    if (team) body.team = team;
+    await this.sendTeam(body, () => { if (id) dropFriendDraft(id); });
+  }
+  /** "Perez, Perez, Motte" on the waiting screen of a drafted game. */
+  protected readonly planNames = computed(() => { const v = this.view(), t = v?.yourPicks; return v?.drafted && t && v.yourPlan ? v.yourPlan.map(s => lastName(t.find(x => x.slot === s)?.choices[0].name ?? '')).join(', ') : null; });
+  /** Three famous faces on the two screens that explain the draft. */
+  protected readonly poster = [{ id: 'koufs101', year: 1965, bats: 'R', throws: 'L' }, { id: 'ruthb101', year: 1927, bats: 'L', throws: 'L' }, { id: 'maysw101', year: 1954, bats: 'R', throws: 'R' }];
+  protected toMyGames() { pushEntry('challenge', '/c/new'); this.inMyGames.set(false); void this.home(); }
+
   private async home() {
-    this.current.set(null); this.view.set(null); this.mode.set('create');
+    this.current.set(null); this.view.set(null); this.mode.set('create'); this.drafted.set(false); this.seenFriends.set(friendGames());
     this.refreshRecord(); this.day.set(null);
+    const open = loadGame();
+    this.openRow.set(open?.token ? [{ code: '', you: 'creator', creatorName: '', opponentName: null, createdUtc: '', status: 'playing', vsCpu: true, mode: 'inning', stage: null }] : []);
     this.step.set('home');
     try { this.mine.set(await capi.mine()); } catch { this.mine.set([]); }
   }
@@ -602,7 +667,7 @@ export class ChallengeFlow {
     this.current.set(code); this.error.set(null); this.step.set('loading');
     try {
       const v = await capi.view(code);
-      this.view.set(v);
+      this.view.set(v); this.drafted.set(!!v.drafted);
       const l = links(location.origin, code, keyFor(code));
       this.shareLink.set(l.share);
       this.privateLink.set(v.you === 'visitor' ? null : l.private);
@@ -636,6 +701,7 @@ export class ChallengeFlow {
   }
 
   protected startPicking(mode: Mode) {
+    this.drafted.set(false);
     if (mode !== 'accept') this.mode.set(mode);
     // Plan 38: new games are innings; a rematch keeps its game's mode; the friend plays the game's mode.
     this.gameMode.set(mode === 'rematch' || mode === 'accept' ? (this.view()?.mode ?? 'classic') : 'inning');
@@ -874,7 +940,12 @@ export class ChallengeFlow {
     const team = this.team();
     if (team) body.team = team;   // plan 79: none (suggestions not loaded) = the server draws one
     const kept = this.keptKey();
-    this.busy.set(true); this.error.set(null);
+    await this.sendTeam(body, () => { if (kept) dropTeam(kept); });   // plan 79 C: locked (or this game can't be played), nothing left to keep
+  }
+
+  /** Create, lock, rematch or play the computer with the finished team; every refusal is explained. */
+  private async sendTeam(body: PickBody, dropKept: () => void) {
+    this.busy.set(true); this.error.set(null); this.inMyGames.set(false);
     try {
       if (this.mode() === 'cpu') {
         await this.playComputer(body);
@@ -897,7 +968,7 @@ export class ChallengeFlow {
         this.step.set('shared');
       }
       if (body.nickname) this.nickname.set(body.nickname);
-      if (kept) dropTeam(kept);   // plan 79 C: locked, nothing left to keep
+      dropKept();
     } catch (e) {
       if (e instanceof ChallengeError && e.status === 409 && e.code === 'clash') {
         const c = e.data as CClash;
@@ -919,17 +990,20 @@ export class ChallengeFlow {
         else { try { this.view.set(await capi.view(this.current()!)); } catch { /* the message is enough */ } }
       } else if (e instanceof ChallengeError && e.status === 409) {
         this.closedText.set(({
-          expired: 'This challenge expired.', already: 'You already started a rematch of this game.',
+          expired: 'This challenge expired.', already: 'You already sent a rematch of this game. It is in Your games.',
           not_for_you: 'This rematch is for someone else.', own: 'This is your own challenge. Send the link to a friend.',
         } as Record<string, string>)[e.code ?? ''] ?? 'Someone already took this challenge.');
-        if (kept) dropTeam(kept);   // plan 79 C (diff review 1): this game can't be played, nothing to keep
+        dropKept();   // plan 79 C (diff review 1): this game can't be played, nothing to keep
+        this.inMyGames.set(e.code === 'already');
         this.step.set('closed');
+      } else if (e instanceof ChallengeError && e.status === 404 && this.mode() === 'rematch') {
+        this.error.set('Only the two players can start a rematch, from the browser they played in.');
       } else this.error.set((e as Error).message);
     } finally { this.busy.set(false); }
   }
 
   /** Panel fix 2: a new friend gets their guest cookie before Lock. If the Lock reply is then lost, the next tap returns their game. */
-  private async ensureGuest(body: ReturnType<typeof toBody>) {
+  private async ensureGuest(body: PickBody) {
     if (this.hasGuest) return;
     if (!body.nickname) {   // the names never loaded: ask again
       const m = await capi.me();
@@ -941,7 +1015,7 @@ export class ChallengeFlow {
   }
 
   /** Plan 25: the server picks the computer's team and plays the game at once; then the same tap-per-at-bat screens. */
-  private async playComputer(body: ReturnType<typeof toBody>, level = savedLevel()) {
+  private async playComputer(body: PickBody, level = savedLevel()) {
     const r = await capi.computer({ ...body, level });
     saveKey(r.code, r.key); startGame(r.code); this.day.set(null);
     this.current.set(r.code);
@@ -976,7 +1050,7 @@ export class ChallengeFlow {
   // ---- Sharing ----
   protected async shareChallenge() {
     const url = this.shareLink();
-    const text = 'I picked my team on Pastime Rivals. Think you can beat it?';
+    const text = this.drafted() ? 'I drafted a team on Pastime Rivals. Draft yours and play me over 3 innings.' : 'I picked my team on Pastime Rivals. Think you can beat it?';
     if (await this.shareOut(text, url)) this.countSent();
   }
 
@@ -993,7 +1067,8 @@ export class ChallengeFlow {
     if (this.day() && this.yourSide() === 0) { await this.shareDaily(); return; }
     const score = `${sideLabel(v, 0)} ${g.totals[0]}, ${sideLabel(v, 1)} ${g.totals[1]}${v.mode === 'inning' ? ' (runs)' : ''}`;
     const text = v.vsCpu ? 'Watch my game against the Computer on Pastime Rivals!'
-      : v.you === 'opponent' ? `I played your Pastime Rivals challenge. Watch the game!` : `Watch our Pastime Rivals game!`;
+      : v.you === 'visitor' || v.mode !== 'inning' ? (v.you === 'opponent' ? 'I played your Pastime Rivals challenge. Watch the game!' : 'Watch our Pastime Rivals game!')
+      : v.you === 'opponent' ? `I played your team over ${v.drafted ? '3 innings' : 'one inning'}. Watch it, then send me a rematch.` : 'Our game is in. Watch it, then send me a rematch.';   // 3B: never who won
     const shared = await this.shareOut(text, this.shareLink(), score);
     // Plan 69: count the friend's share-back (the server takes it from the friend side of a played friend game only).
     if (shared && v.you === 'opponent' && !v.vsCpu) void capi.funnel(v.code, 'told');
@@ -1022,7 +1097,7 @@ export class ChallengeFlow {
   protected acceptPick(quick: boolean) {
     const c = this.current();
     if (c) void capi.funnel(c, 'picking');
-    if (quick) void this.quickPick(); else this.startPicking('accept');
+    if (this.view()?.drafted) this.draftFriend('accept'); else if (quick) void this.quickPick(); else this.startPicking('accept');
   }
 
   // ---- Playing out the game ----
@@ -1306,7 +1381,7 @@ export class ChallengeFlow {
 
   protected roundLabel(ab: CAtBat) { return ab.round > 0 ? `Extra round ${ab.round}` : `At-bat ${ab.index + 1}`; }
 
-  protected newChallenge() { this.startFresh('friend'); }
+  protected newChallenge() { this.startFriend(); }
 
   protected openInfo(kind: InfoKind, afterClose: (() => void) | null = null) {
     if (!this.info() && typeof document !== 'undefined') this.infoReturnFocus = document.activeElement as HTMLElement | null;
@@ -1332,6 +1407,7 @@ export class ChallengeFlow {
   }
 
   protected openMine(code: string) {
+    if (!code) { this.startManager(); return; }   // 3C: the game not finished on this device
     pushEntry('challenge', `/c/${code}`);
     this.open(code);
   }
