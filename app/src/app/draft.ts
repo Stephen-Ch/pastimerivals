@@ -1,6 +1,6 @@
 import { Component, computed, effect, ElementRef, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { artFor, ArtManifest, eraOf } from './art';
-import { capi, CSlot, DraftCard, DraftOffer } from './challenge-api';
+import { capi, ChallengeError, CSlot, DraftCard, DraftOffer } from './challenge-api';
 import { ordinal } from './inning';
 import { Face } from './face';
 import { changePlan, dropFriendDraft, FIRST_PLAN, FRIEND_TAPS, friendOffersAt, friendPicks, keepFriendDraft, loadFriendDraft, Plan, planOptions } from './friend';
@@ -29,6 +29,8 @@ export class Draft implements OnInit {
   /** 3A: the invited friend: bats first, always gets the same cards for this game, and the challenger's team already set the extra-innings rule. */
   readonly invited = input<{ runner: boolean } | null>(null);
   readonly lock = output<{ picks: CSlot[]; plan: Plan }>();
+  /** 3A: this invitation can no longer be taken. */
+  readonly gone = output<void>();
   readonly play = output<CSlot[]>();
   readonly quick = output<void>();
   readonly leave = output<void>();
@@ -60,8 +62,8 @@ export class Draft implements OnInit {
   protected readonly plan = signal<Plan>(FIRST_PLAN);
   protected readonly planRows = computed(() => { const p = this.plan(), t = this.team(); return this.friend() && this.ready() ? p.map((now, i) => ({ now, options: planOptions(p, i).map(slot => ({ slot, name: lastName(t[slot].choices[0].name) })) })) : []; });
   protected setPlan(i: number, slot: string) { this.plan.set(changePlan(this.plan(), i, Number(slot))); }
-  /** 3C: said before the game, not first in the 4th inning. */
-  protected readonly runner = computed(() => this.invited()?.runner ?? this.team().some(s => s.choices[0].year >= 2020));
+  /** 3C: said before the game, not first in the 4th inning. As the server decides it: the starter and the nine bats of the home team. */
+  protected readonly runner = computed(() => this.invited()?.runner ?? this.team().slice(0, 10).some(s => s.choices[0].year >= 2020));
   private readonly title = viewChild<ElementRef<HTMLElement>>('title');
 
   constructor() {
@@ -83,7 +85,7 @@ export class Draft implements OnInit {
 
   protected async fetchOffer() {
     this.failed.set(false); this.offer.set(null); this.taps.set([]);
-    try { const d = await capi.draft(!!this.day(), this.invited() ? this.friend() : null); if (isOffer(d) && (d.day ?? null) === this.day()) this.offer.set(d); else if (isOffer(d) && d.day) this.stale.emit(); else this.failed.set(true); } catch { this.failed.set(true); }
+    try { const d = await capi.draft(!!this.day(), this.invited() ? this.friend() : null); if (isOffer(d) && (d.day ?? null) === this.day()) this.offer.set(d); else if (isOffer(d) && d.day) this.stale.emit(); else this.failed.set(true); } catch (e) { if (this.invited() && e instanceof ChallengeError && e.status === 404) this.gone.emit(); else this.failed.set(true); }
   }
 
   protected tap(i: number) { if (!this.ready()) this.taps.update(t => [...t, i]); }

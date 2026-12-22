@@ -622,6 +622,7 @@ export class ChallengeFlow {
   protected leaveDraft() {
     if (!this.drafted()) { this.leave(); return; }
     this.error.set(null);
+    if (this.mode() === 'create') { try { history.replaceState(history.state, '', '/c/new?vs=invite'); } catch { /* fine */ } }
     this.step.set(this.mode() === 'accept' ? 'intro' : this.mode() === 'rematch' ? 'final' : 'friend');
   }
   /** One tap: the same thirteen and the same plan, from the invitation or from the final screen. */

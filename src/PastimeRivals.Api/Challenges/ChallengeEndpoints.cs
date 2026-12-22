@@ -379,7 +379,7 @@ public static partial class ChallengeEndpoints
             var oracle0 = await play.OracleAsync();
             var era = mode == Rules.Inning ? EraOfBody(body, oracle0) : null;
             if (mode == Rules.Inning && era is null) return Results.BadRequest(new { error = "Pick 1 pitcher and 8 or 9 batters." });
-            if (await CheckPicks(body.Picks, play, era) is { } err) return Results.BadRequest(err);
+            if (await CheckBody(body, play, era) is { } err) return Results.BadRequest(err);
             if (body.Nickname is not null && !Identity.IsGeneratedNickname(body.Nickname)) return Results.BadRequest(new { error = "Pick one of the suggested names." });
             var now = DateTime.UtcNow;
             var ipHash = Identity.IpHash(ctx, Salt(cfg));

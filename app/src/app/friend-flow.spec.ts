@@ -18,15 +18,15 @@ const body13 = PICKS.map(s => ({ slot: s.slot, choices: [{ id: s.choices[0].id, 
 
 describe('road to 9, round 3: friend games on screen', () => {
   const realFetch = globalThis.fetch;
-  let sent: { url: string; method: string; body: any }[], view: CView | null, mine: CMine[], fail: { status: number; body: unknown } | null, shared: string[];
+  let sent: { url: string; method: string; body: any }[], view: CView | null, mine: CMine[], fail: { status: number; body: unknown } | null, shared: string[], noCards: boolean;
   beforeEach(() => {
-    localStorage.clear(); sessionStorage.clear(); document.cookie = 'XSRF-TOKEN=t; path=/'; history.replaceState(null, '', '/c/new'); sent = []; view = null; mine = []; fail = null; shared = [];
+    localStorage.clear(); sessionStorage.clear(); document.cookie = 'XSRF-TOKEN=t; path=/'; history.replaceState(null, '', '/c/new'); sent = []; view = null; mine = []; fail = null; shared = []; noCards = false;
     for (const k of ['say', 'enable'] as const) vi.spyOn(voice, k).mockResolvedValue(undefined as never);
     Object.defineProperty(navigator, 'share', { configurable: true, value: async (d: { text: string }) => { shared.push(d.text); } });
     globalThis.fetch = (async (u: string, init?: RequestInit) => {
       const url = String(u), method = init?.method ?? 'GET', ok = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
       sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : null });
-      if (url.includes('/challenges/draft')) return ok(MG_DRAFT);
+      if (url.includes('/challenges/draft')) return noCards ? ok({}, 404) : ok(MG_DRAFT);
       if (url.includes('/api/me')) return ok({ nickname: 'Ace 1', choices: ['Ace 1'], teams: ['Erie Kingfishers'], day: '2026-12-22' });
       if (url.endsWith('/mine')) return ok(mine);
       if (method === 'POST' && fail && /rematch$|lock$|challenges$/.test(url)) return ok(fail.body, fail.status);
@@ -86,6 +86,22 @@ describe('road to 9, round 3: friend games on screen', () => {
     expect(m.text()).toContain('You bat first'); expect(m.button('New draft')).toBeUndefined(); expect(m.button('Pick again')).toBeTruthy();
     await m.tap('Lock team and play');
     expect(post('/lock')[0].body.mode).toBe('draft3'); expect(post('/lock')[0].body.plan).toEqual([0, 10, 11]); expect(m.c.step()).toBe('play');
+  });
+  it('3A: the runner on second is promised only when the starter and the nine bats bring him, as the server decides', async () => {
+    const m = await mount({ startMode: 'draft' }), d = m.el.querySelector('pr-draft')!, draft = m.f.debugElement.query(x => x.nativeElement === d).componentInstance as any;
+    const years = (y: number, from: number, to: number, n = 13) => Array.from({ length: n }, (_, slot) => ({ slot, choices: [{ ...PICKS[0].choices[0], id: 'p' + slot, year: slot >= from && slot <= to ? y : 1950 }] }));
+    draft.last.set(years(2022, 10, 12)); expect(draft.runner()).toBe(false);   // only a reliever is from 2022
+    draft.last.set(years(2022, 9, 9)); expect(draft.runner()).toBe(true); draft.last.set(years(2019, 0, 12)); expect(draft.runner()).toBe(false);
+    draft.last.set(years(2022, 10, 15, 16)); expect(draft.runner()).toBe(false);   // the manager game: bench and bullpen do not count either
+  });
+  it('3A: someone else took the game while you looked at the invitation: the draft says so instead of a dead end', async () => {
+    view = OPEN; const m = await mount({ code: CODE });
+    noCards = true; view = { ...OPEN, canClaim: false, opponentName: 'Pat', you: 'visitor' };
+    await m.tap('Draft your team'); expect(m.c.step()).toBe('closed'); expect(m.text()).toContain('Someone already took this challenge.');
+  });
+  it('3A: Back from a new draft goes to the choice, and so does a reload', async () => {
+    const m = await mount({ startMode: 'invite' }); await m.tap(/Draft a team, 3 innings/); expect(location.search).toBe('?vs=draft');
+    await m.tap('‹ Back'); expect(m.c.step()).toBe('friend'); expect(location.search).toBe('?vs=invite');
   });
   it('3A: Back from the first card goes to the invitation, and the picks wait', async () => {
     view = OPEN;

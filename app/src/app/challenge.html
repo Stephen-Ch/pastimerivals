@@ -66,7 +66,7 @@
     }
 
     @case ('draft') {
-      @for (k of [draftN()]; track k) { <pr-draft [friend]="draftId()" [invited]="invited()" [day]="day()" [manifest]="manifest()" [level]="drafted() ? '' : levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (lock)="lockDraft($event.picks, $event.plan)" (quick)="startFresh('cpu')" (leave)="leaveDraft()" (stale)="startDaily(false)" /> }
+      @for (k of [draftN()]; track k) { <pr-draft [friend]="draftId()" [invited]="invited()" [day]="day()" [manifest]="manifest()" [level]="drafted() ? '' : levelNames[day() ? 2 : savedLevel()]" [busy]="busy()" [problem]="error()" (play)="playManager($event)" (lock)="lockDraft($event.picks, $event.plan)" (quick)="startFresh('cpu')" (leave)="leaveDraft()" (gone)="open(current()!)" (stale)="startDaily(false)" /> }
     }
 
     @case ('intro') {

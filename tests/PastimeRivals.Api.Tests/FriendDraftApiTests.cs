@@ -99,6 +99,8 @@ public class FriendDraftApiTests
             Assert.Equal(FriendDraft.PlanShape, await Error(await Try(Body(A, plan)), HttpStatusCode.BadRequest));
         Assert.Contains("no pitching plan", await Error(await Try(Body(A[..10], new[] { 0, 0, 0 }, "inning")), HttpStatusCode.BadRequest));
         Assert.Equal("Unknown game mode.", await Error(await a.PostAsJsonAsync("/api/challenges/computer", Drafted(A)), HttpStatusCode.BadRequest));
+        foreach (var plan in new[] { new[] { 0, 10, 11 }, Enumerable.Repeat(0, 300).ToArray() })   // a one-inning game has no plan: nothing of it is stored
+            Assert.Equal("This game has no pitching plan.", await Error(await a.PostAsJsonAsync("/api/challenges/computer", Body(A.Take(10).ToArray(), plan, "inning")), HttpStatusCode.BadRequest));
         var drafted = await Create(a, Drafted(A)); var quick = await Create(a, Body(A[..10], null, "inning"));
         Assert.Equal("update", await Error(await Lock(b, drafted, Body(B[..10], null, "inning")), HttpStatusCode.Conflict));
         Assert.Equal("update", await Error(await Lock(b, quick, Drafted(B)), HttpStatusCode.Conflict));
