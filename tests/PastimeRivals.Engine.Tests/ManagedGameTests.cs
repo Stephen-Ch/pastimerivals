@@ -165,7 +165,7 @@ public class ManagedGameTests
     {
         for (ulong m = 0; m < 300; m++)
         {
-            var (s, _) = Finish(Game(m, rates: (side, b, p) => b >= 10 || p >= 13 ? Rates.From(b >= 10 ? .9 : .1, .3 * (p >= 13 ? 1 : 0), 0, .02, 0, 0, 0) : R(side, b, p)), Keep);
+            var (s, _) = Finish(Game(m, rates: (side, b, p) => b >= 10 ? Rates.From(.95, 0, 0, .02, 0, 0, 0) : p >= 13 ? Rates.From(0, .2, 0, .3, 0, 0, .4) : R(side, b, p)), Keep);
             Assert.All(s.Asked, c => Assert.Equal(CallKind.Inning, c.Kind));
         }
     }
