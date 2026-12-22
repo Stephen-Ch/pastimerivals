@@ -467,6 +467,7 @@ export class ChallengeFlow {
       this.said.set(movesOf(this.game()).length); this.skippedFrom.set(null); this.since.set(''); this.cardOpen.set(false); this.resumed.set(false); this.openGame.set(false);
       this.takeReply(r);
       if (!this.gone && c.kind === 'steal' && answer) this.showSteal();
+      else if (!this.heldScene()) { this.told.set(-1); this.lastCall.set(null); }   // the card said it; the next at-bat starts clean
     } catch (e) {
       if (this.managerToken !== token) return;
       if (e instanceof ChallengeError && e.status === 409) {

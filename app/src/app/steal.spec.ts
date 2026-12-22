@@ -77,7 +77,7 @@ describe('deeper calls: the card', () => {
   it('a reliever who pitched his inning is not offered', async () => {
     const { el, sent } = await card(3), r = rows(el);
     expect(el.querySelector('.ask')!.textContent).toBe('Benitez is done. Who pitches this inning?'); expect(r.length).toBe(2); expect(el.textContent).not.toContain('Leave him in');
-    r[0].click(); expect(sent).toEqual([14]);
+    r[0].click(); expect(sent).toEqual([14]); expect(callText({ ...SG_CALLS[3], options: SG_CALLS[3].options.slice(0, 1) }).ask).toBe('Benitez is done. Your last reliever comes in.');
   });
   it('each man on the bench and in the bullpen has his job', async () => {
     expect(rows((await card(0)).el).map(r => r.querySelector('.tag')!.textContent)).toEqual(['Leave him in', 'Bring in · closer', 'Bring in', 'Bring in']);
@@ -163,6 +163,10 @@ describe('deeper calls: the game on screen', () => {
     const m = await start(); await to(m, 6); const card = m.el.querySelector('pr-call-card')!.textContent!;
     expect(card).not.toContain('They bring in'); m.f.destroy(); localStorage.clear(); const n = await start(); await to(n, 4); expect(n.el.querySelector('.news')!.textContent).toContain('They send up Heilmann to bat for Wynn. They bring in Yates.');
     localStorage.clear(); localStorage.setItem(`pr-watched-${SG_VIEW.code}`, '12'); const o = await mount({ code: SG_VIEW.code }); expect(o.text()).toContain('They bring in Yates.');
+  });
+  it('after the next question is answered an older steal is gone from the screen', async () => {
+    const m = await start(); await to(m, 2); await m.c.answerCall(20); await m.settle(); expect(m.c.lastCall()).toBe('SAFE!');
+    m.c.managerCall.set({ ...SG_CALLS[3], beforePlay: 7 }); await m.c.answerCall(14); await m.settle(); expect(m.c.stealOn()).toBeNull(); expect(m.c.lastCall()).toBeNull(); expect(m.text()).not.toContain('SAFE!');
   });
   it('a reload after a steal carries on with the same bases', async () => {
     const m = await start(); await to(m, 2); await m.tap(/Send him/); m.f.destroy();

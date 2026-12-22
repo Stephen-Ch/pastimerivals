@@ -36,7 +36,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export function callText(c: ManagerCall): { title: string; ask: string; next: string } {
   const names = c.next.map(p => lastName(p.name)).join(', '), him = lastName(c.keep.player.name);
-  if (c.kind === 'inning') return { title: `Top of the ${ordinal(c.inning)}`, ask: c.mustChange ? `${him} is done. Who pitches this inning?` : 'Who pitches this inning?', next: `Up next: ${names}` };
+  if (c.kind === 'inning') return { title: `Top of the ${ordinal(c.inning)}`, ask: c.mustChange ? `${him} is done. ${c.options.length === 1 ? 'Your last reliever comes in.' : 'Who pitches this inning?'}` : 'Who pitches this inning?', next: `Up next: ${names}` };
   const title = `${basesPhrase(c.bases).replace(/\.$/, '')}, ${plural(c.outs, 'out', 'outs').replace(/^0 outs$/, '0 out')}`;
   if (c.kind === 'steal') return { title, ask: `${c.options[0].slot === SEND_HIM ? `Send ${lastName(c.options[0].player.name)}` : `Put ${lastName(c.options[0].player.name)} in to run`}, or let ${him} hit?`, next: `Pitching: ${lastName(c.pitcher.name)}. On deck: ${lastName(c.next[1]?.name ?? '')}` };
   return c.kind === 'jam' ? { title, ask: `Leave ${him} in, or call the bullpen?`, next: `Up next: ${names}` }
