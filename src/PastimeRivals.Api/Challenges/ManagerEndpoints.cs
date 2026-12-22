@@ -19,7 +19,8 @@ public sealed record CallChoiceOut(int Slot, PlayerOut Player, double OnBase, do
 public sealed record CallOut(int Number, string Kind, int BeforePlay, int Inning, int Outs, string?[] Bases, int[] Totals, PlayerOut Pitcher, IReadOnlyList<PlayerOut> Next,
     CallChoiceOut Keep, IReadOnlyList<CallChoiceOut> Options, int InningsLeft);
 /// <summary>The game up to the open question (Token and Call set), or the finished game (both null). Saved is false when the daily limit refused the save.</summary>
-public sealed record ManagerOut(string? Token, CallOut? Call, ChallengeView View, string? Key = null, bool Saved = false, string? Day = null);
+public sealed record ManagerOut(string? Token, CallOut? Call, ChallengeView View, string? Key = null, bool Saved = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Day = null);
 
 public static partial class ChallengeEndpoints
 {
