@@ -23,6 +23,7 @@ export interface ArtManifest {
   sheets: Record<string, string>;   // 'pitcher/<era>/<tone>' -> url
   cards: Record<string, string>;    // 'pitcher/<era>/<tone|line>/<a|b>' -> url (plan 52: line = blank-paper card)
   tones: Record<string, Tone>;      // player id -> researched tone
+  hold?: string[];                  // known not to be 'unknown', tone waiting for a hand check: never the light default
   /** Plan 32B: side-on batter sheets. */
   side?: { cell: [number, number]; footY: number; sheets: Record<string, string>; frames: Record<string, SideFrame[]> };
   /** Plan 44: fielder sheets by the pitcher's era (hybrid look: uniform colors, pen-and-ink skin). */
@@ -41,6 +42,12 @@ export function sheetTone(t: Tone): SheetTone {
   return t === 'light' || t === 'olive' ? 'light' : 'darkbrown';
 }
 
+/** Road to 9, 1C (Stephen, Dec 8): a player whose background is unknown is drawn light. Undefined only for a held player,
+ *  who keeps the pen-and-ink look until his tone is checked. */
+export function toneOf(m: ArtManifest, id: string): Tone | undefined {
+  return m.tones?.[id] ?? (m.hold?.includes(id) ? undefined : 'light');
+}
+
 /** Stable a/b choice so a player always gets the same card. */
 export function variantFor(id: string): 'a' | 'b' {
   let h = 0;
@@ -50,7 +57,7 @@ export function variantFor(id: string): 'a' | 'b' {
 
 /** The card for one player. No researched tone: the blank-paper "line" card. Null only if the card is missing. */
 export function artFor(m: ArtManifest, id: string, role: Pose, era: Era, hand: string): PlayerArt | null {
-  const tone = m.tones?.[id];
+  const tone = toneOf(m, id);
   const line = !tone;
   const r = role === 'pit' ? 'pitcher' : 'batter';
   const t = line ? 'line' : sheetTone(tone!);
@@ -87,7 +94,7 @@ export function sideKey(year: number, tone: SheetTone): string {
  *  Plan 59 Round 4: a toned batter wears his card era's uniform (key look/era/tone); the old look/tone key is the fallback. */
 export function sideArt(m: ArtManifest | null, id: string, year: number): SideArt | null {
   if (!m?.side) return null;
-  const tone = m.tones?.[id];
+  const tone = toneOf(m, id);
   const t: SheetTone | 'line' = tone ? sheetTone(tone) : 'line';
   const base = `${lookOf(year)}/${t}`;
   const era = t === 'line' ? null : sideKey(year, t);
@@ -99,7 +106,7 @@ export function sideArt(m: ArtManifest | null, id: string, year: number): SideAr
 /** Plan 36: the pitcher's front-view windup sheet, only for a researched tone (no guessed tone). Mirrored for lefties. */
 export interface WindupArt { sheet: string; mirror: boolean; }
 export function windupArt(m: ArtManifest | null, id: string, era: Era, throws: string): WindupArt | null {
-  const tone = m?.tones?.[id];
+  const tone = m ? toneOf(m, id) : undefined;
   if (!m || !tone) return null;
   const sheet = m.sheets[`pitcher/${era}/${sheetTone(tone)}`];
   return sheet ? { sheet, mirror: throws === 'L' } : null;
@@ -132,7 +139,7 @@ export function fielderArt(m: ArtManifest | null, era: Era): FielderArt | null {
 // ---- Plan 59 Round 5: center-field windup shot ----
 /** The pitcher from behind, by his era and tone; toned pitchers only (D2: untoned pitchers keep today's view). */
 export function backArt(m: ArtManifest | null, id: string, era: Era, throws: string): WindupArt | null {
-  const tone = m?.tones?.[id];
+  const tone = m ? toneOf(m, id) : undefined;
   const sheet = tone ? m?.cf?.back[`${era}/${sheetTone(tone)}`] : undefined;
   return sheet ? { sheet, mirror: throws === 'L' } : null;
 }
@@ -142,7 +149,7 @@ export interface FrontArt { sheet: string; mirror: boolean; line: boolean; }
 export function frontArt(m: ArtManifest | null, id: string, year: number, bats: string): FrontArt | null {
   const f = m?.cf?.front;
   if (!f) return null;
-  const tone = m!.tones?.[id];
+  const tone = toneOf(m!, id);
   const sheet = tone ? f[sideKey(year, sheetTone(tone))] : f[`${lookOf(year)}/line`];
   return sheet ? { sheet, mirror: bats === 'L', line: !tone } : null;
 }

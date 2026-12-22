@@ -49,6 +49,11 @@ def tones():
         if r['tone'] in ('light', 'olive', 'mediumbrown', 'darkbrown'): t[r['id']] = r['tone']
     return t
 
+def hold(t):
+    """Road to 9, 1C: players with no tone who are NOT unknown (a Wikipedia category names them African-American, the exact
+    tone waits for a hand check). The app never gives them the light default; they keep the pen-and-ink look."""
+    return [r['id'] for r in csv.DictReader(open('data/tone/wiki-handcheck.csv', encoding='utf-8-sig')) if r['id'] not in t]
+
 def export_card(role, short, tone, v):
     c = f'art/sprites/matchup/{role}/{short}-{tone}-{v}.webp'
     if not os.path.exists(c): raise FileNotFoundError(f'missing {c}')
@@ -81,13 +86,35 @@ def tones_only(allow_changes):
     changed = [k for k in new if k in old and new[k] != old[k]]
     print(f'tones: {len(old)} -> {len(new)}; added {len(added)}, removed {len(removed)}, changed {len(changed)}')
     if (removed or changed) and not allow_changes: raise SystemExit(f'refused: removed {removed[:10]} changed {changed[:10]} (use --allow-changes)')
-    man['tones'] = new
+    man['tones'] = new; man['hold'] = hold(new)
+    json.dump(man, open(path, 'w'), separators=(',', ':'))
+
+def fielder_block():
+    """Plan 44 fielder sheets by the pitcher's era, at half size (fielders are always small on screen). Road to 9, 1C: the
+    full-colour sheets with light skin (Stephen, Dec 8), not the pen-and-ink skin ones."""
+    fm = json.load(open('art/sprites/fielder/fielder-meta.json'))
+    fl = {'cell': [fm['cell'][0] // 2, fm['cell'][1] // 2], 'footY': fm['footY'] // 2, 'sheets': {}}
+    for short, era in ERAS.items():
+        p = f'art/sprites/fielder/{short}-color.png'; known_bad.check_source(p)
+        im = Image.open(p).convert('RGBA')
+        im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
+        url, n = save_hashed(im, f'fielder-{short}', 80)
+        if n >= 120_000: raise SystemExit(f'too big {p} {n}')
+        fl['sheets'][era] = url; print(f'fielder {era} -> {url} ({n} bytes)')
+    return fl
+
+def fielder_only():
+    """Patch only manifest['fielder'] and remove the fielder files it replaces."""
+    path = 'app/public/art-manifest.json'
+    man = json.load(open(path)); old = set(man['fielder']['sheets'].values()); man['fielder'] = fielder_block()
+    for u in old - set(man['fielder']['sheets'].values()): os.remove(os.path.join(OUT, u.rsplit('/', 1)[1])); print('removed old', u)
     json.dump(man, open(path, 'w'), separators=(',', ':'))
 
 def main():
     os.makedirs(OUT, exist_ok=True)
     for old in glob.glob(os.path.join(OUT, '*.webp')): os.remove(old)
     man = {'cell': [CELL_W + 2 * PADX, CELL_H], 'frames': 8, 'sheets': {}, 'cards': {}, 'tones': tones()}
+    man['hold'] = hold(man['tones'])
     errors, total = [], 0
     for role in ('pitcher', 'batter'):
         for short, era in ERAS.items():
@@ -124,19 +151,7 @@ def main():
             side['sheets'][f'{look}/{tone}'] = url
             side['frames'][f'{look}/{tone}'] = sm['sheets'][f'{look}-{tone}']['frames']
     man['side'] = side
-    # Plan 44: fielder sheets by the pitcher's era (hybrid look), at half size: fielders are always small on screen
-    fm = json.load(open('art/sprites/fielder/fielder-meta.json'))
-    fl = {'cell': [fm['cell'][0] // 2, fm['cell'][1] // 2], 'footY': fm['footY'] // 2, 'sheets': {}}
-    for short, era in ERAS.items():
-        p = f'art/sprites/fielder/{short}-hybrid.png'
-        if not os.path.exists(p): errors.append(f'missing {p}'); continue
-        im = Image.open(p).convert('RGBA')
-        im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
-        url, n = save_hashed(im, f'fielder-{short}', 80)
-        total += n
-        if n >= 120_000: errors.append(f'too big {p} {n}')
-        fl['sheets'][era] = url
-    man['fielder'] = fl
+    man['fielder'] = fielder_block()
     json.dump(man, open('app/public/art-manifest.json', 'w'), separators=(',', ':'))
     print(f"sheets {len(man['sheets'])}, cards {len(man['cards'])}, tones {len(man['tones'])}, art bytes {total}")
     if errors: print('ERRORS', errors); sys.exit(1)
@@ -226,6 +241,7 @@ if __name__ == '__main__':
     if '--tones-only' in sys.argv: tones_only('--allow-changes' in sys.argv)
     elif '--cards-only' in sys.argv: cards_only(sys.argv[sys.argv.index('--cards-only') + 1:])
     elif '--cf-only' in sys.argv: cf_only()
+    elif '--fielder-only' in sys.argv: fielder_only()
     elif '--recolor-only' in sys.argv: recolor_only(sys.argv[sys.argv.index('--recolor-only') + 1:])
     elif '--full' in sys.argv: main()   # deletes every webp and rebuilds everything: banned until the fielder source is fixed (plan 52)
     else: print('usage: export-app-art.py --cards-only <manifest key>... | --recolor-only <key>... | --full'); sys.exit(2)

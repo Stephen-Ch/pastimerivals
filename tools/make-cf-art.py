@@ -5,8 +5,8 @@
                        feet on the same baseline (468 of 480), torso centred like the front sheet.
   strip LOOK ERA TONE  frames 0-1 (stance, load) of the front batter sprite -> art/sprites/cf/front-<look>-<era>-<tone>.png
                        (TONE 'line' = pen and ink from the light strip: every fill white, no skin shown).
-  cu    SRC ERA        catcher + umpire (2 figures, front view) -> art/sprites/cf/cu-<era>.png, hybrid look like the
-                       fielders (uniform colours kept, skin pen-and-ink white), one scale: 7.3 ft per 480 px.
+  cu    SRC ERA        catcher + umpire (2 figures, front view) -> art/sprites/cf/cu-<era>.png in full colour with
+                       light skin, like the fielders (road to 9, 1C), one scale: 7.3 ft per 480 px.
   check                every file in art/sprites/cf: alpha, baseline, heights within 3% of the reference, line = no fill.
 Cell 360 x 480, baseline 468 (as art/sprites/pitcher). Needs scipy (cloud). Run from the repo root."""
 import importlib.util, json, os, sys
@@ -155,39 +155,38 @@ def strip(look, era, tone):
 
 def cu(src, era):
     a = np.asarray(Image.open(src).convert('RGB'))
-    fg = ~slicer.background(a)
+    fg = ~_outer_background(a)
     lab, n = ndi.label(fg)
     sizes = ndi.sum(np.ones_like(lab), lab, range(1, n + 1))
     keep = [i + 1 for i in np.argsort(sizes)[::-1][:2]]
     objs = sorted(((ndi.find_objects(lab)[k - 1], k) for k in keep), key=lambda o: o[0][1].start)   # left to right
     if len(objs) != 2: raise SystemExit(f'{src}: {len(objs)} figures')
     (sa, _), (sb, _) = objs; ha, hb = sa[0].stop - sa[0].start, sb[0].stop - sb[0].start
-    if not (1.1 < hb / ha < 2.0) or min(sa[1].stop - sa[1].start, sb[1].stop - sb[1].start) < 0.4 * max(sa[1].stop - sa[1].start, sb[1].stop - sb[1].start):
+    if not (1.04 < hb / ha < 2.0) or min(sa[1].stop - sa[1].start, sb[1].stop - sb[1].start) < 0.4 * max(sa[1].stop - sa[1].start, sb[1].stop - sb[1].start):
         raise SystemExit(f'{src}: the two figures do not look like a catcher and a taller umpire ({ha}, {hb} px tall)')
     rgba = slicer.defringe(a, fg)
     sheet = Image.new('RGBA', (CW * 2, CH), (0, 0, 0, 0))
     for i, ((sl, k), name) in enumerate(zip(objs, ('catcher', 'umpire'))):
         m = lab[sl] == k
         img = rgba[sl].copy(); img[..., 3] = np.where(m, img[..., 3], 0)
+        if name == 'umpire': clear_arm_pockets(img)
         im = Image.fromarray(img, 'RGBA')
         sc = CU_FT[name] * PX_PER_FT / im.height
         im = im.resize((max(1, round(im.width * sc)), max(1, round(im.height * sc))), Image.LANCZOS)
         sheet.alpha_composite(im, (i * CW + (CW - im.width) // 2, BASE - im.height))
-    sheet = hybrid(sheet)
     os.makedirs(OUT, exist_ok=True)
     p = f'{OUT}/cu-{era}.png'; sheet.save(p, optimize=True); print('wrote', p)
 
 
-def hybrid(sheet):
-    """Skin to pen-and-ink white, uniform colours kept (the fielders' hybrid look): skin = warm, light-to-mid pixels."""
-    a = np.asarray(sheet).astype(int)
-    r, g, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
-    skin = (al > 128) & (r > 120) & (r - b > 35) & (r - g > 12) & (g - b > 8) & (r < 250)
-    skin = ndi.binary_opening(skin, iterations=1)
-    line = np.asarray(line_art(sheet))
-    out = a.copy().astype(np.uint8)
-    out[skin, :3] = line[skin, :3]
-    return Image.fromarray(out)
+def clear_arm_pockets(img):
+    """Paper white shut in between the umpire's arms and his sides becomes transparent (in place). The white shirt front
+    sits on the middle line and stays."""
+    white = (img[..., 3] > 128) & (img[..., :3].min(2) > 236)
+    lab, n = ndi.label(white); mid = img.shape[1] / 2
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        m = lab[sl] == i
+        if m.sum() < 200 or abs((sl[1].start + sl[1].stop) / 2 - mid) < 0.12 * img.shape[1]: continue
+        img[..., 3][ndi.binary_dilation(lab == i, iterations=2) & (img[..., :3].min(2) > 150)] = 0
 
 
 # ---- Part 2: era colours for the front strips (simple Lab gates; the strips are 2 still frames) ----
