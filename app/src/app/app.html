@@ -60,10 +60,10 @@
         }
         @if (matchup(); as m) {
           <div class="odds" aria-label="Odds for this plate appearance">
-            <div class="bar-odds" role="img" [attr.aria-label]="'Outcome probabilities: ' + topText()">
-              @for (o of outcomes; track o) { <span class="seg" [class]="'seg c-' + o" [style.width]="barWidth(o)"></span> }
+            <div class="bar-odds" role="img" [attr.aria-label]="oddsAria()">
+              @for (o of barOrder; track o) { <span class="seg" [class]="'seg c-' + o" [style.width]="barWidth(o)"></span> }
             </div>
-            <p class="top3">{{ topText() }}</p>
+            <p class="top3">{{ onBaseText() }}</p>
             @if (pbpIntro().length && !firstView()) { <p class="pbp-intro" [class.note-due]="noteLine()">{{ pbpIntro().join(' ') }}</p> }
             @if (sims()) { <button type="button" class="link small simline" (click)="openOverlay('sims')">Simulated: {{ simSummary() }} ›</button> }
           </div>
@@ -101,8 +101,10 @@
         @if (announcer()) { <p class="pbp-row" aria-live="polite">{{ pbpLine() }}</p> }
       } @else if (matchup()) {
         <div class="bar-odds slim" role="img" [attr.aria-label]="'Outcome probabilities: ' + topText()">
-          @for (o of outcomes; track o) { <span class="seg" [class]="'seg c-' + o" [style.width]="barWidth(o)"></span> }
+          @for (o of barOrder; track o) { <span class="seg" [class]="'seg c-' + o" [class.hit]="o === result()?.outcome" [style.width]="barWidth(o)"></span> }
         </div>
+        <!-- Plan 84A: how likely the result was, under the bar that marks it -->
+        <p class="chance-tag" id="chance-tag" [class.with-stage]="heldStage">{{ chanceText() }}</p>
       }
       <main class="flex" [class.scene-wrap]="!res" [class.held-wrap]="heldStage">
         @if (!res) { <h1 #screenTitle tabindex="-1" class="sr-only" aria-describedby="clutch-setup">At bat</h1> }
@@ -112,7 +114,7 @@
               <pr-pitch-scene [era]="pitcherEra()" [throws]="pitcherReport()?.throws ?? 'R'" [bats]="hitsFrom(batterReport()?.bats, pitcherReport()?.throws)" [outcome]="pr.outcome" [seed]="pr.seed" [deco]="deco()" [side]="sceneArt()" [windup]="sceneWindup()" [cf]="sceneCf()" [call]="sceneCall()" [fielders]="sceneFielders()" [look]="sceneLook()" [quietCaption]="announcer()" [held]="res" [bigMoments]="true" (cue)="onCue($event)" (boardChange)="liveCount.set($event)" (done)="sceneDone()">
                 @if (res && result(); as r) {
                   <section sceneOver class="result held-result" [class.good]="isHit(r.outcome) || r.outcome === 'bb' || r.outcome === 'hbp'" aria-live="polite">
-                    <h1 #screenTitle tabindex="-1" class="call duel-call result-word" [style.background]="wordColors().bg" [style.color]="wordColors().fg" [style.border-top-color]="wordColors().edge">{{ callText() }}</h1>
+                    <h1 #screenTitle tabindex="-1" aria-describedby="chance-tag" class="call duel-call result-word" [style.background]="wordColors().bg" [style.color]="wordColors().fg" [style.border-top-color]="wordColors().edge">{{ callText() }}</h1>
                     <p class="outcome-tag">Result: <strong>{{ label(r.outcome) }}</strong> · {{ pitchText() }}</p>
                     <p class="clutch-next">{{ clutchNext(r.outcome) }}</p>
                   </section>
@@ -133,7 +135,7 @@
         @if (res && !heldStage) {
           @if (result(); as r) {
             <section class="result" [class.good]="isHit(r.outcome) || r.outcome === 'bb' || r.outcome === 'hbp'" aria-live="polite">
-              <h1 #screenTitle tabindex="-1" class="call duel-call">{{ callText() }}</h1>
+              <h1 #screenTitle tabindex="-1" aria-describedby="chance-tag" class="call duel-call">{{ callText() }}</h1>
               <p class="outcome-tag">Result: <strong>{{ label(r.outcome) }}</strong> · {{ pitchText() }}</p>
               <p class="clutch-next">{{ clutchNext(r.outcome) }}</p>
               @if (sideText(); as st) { <p class="side-line" [attr.aria-hidden]="st === sideBlank ? 'true' : null">{{ st }}</p> }
@@ -167,7 +169,7 @@
     @if (matchup(); as m) {
       <h3>The odds</h3>
       <ul class="legend">
-        @for (o of outcomes; track o) {
+        @for (o of barOrder; track o) {
           <li><span class="swatch" [class]="'swatch c-' + o"></span>{{ label(o) }} <strong>{{ percent(m.probabilities[o]) }}</strong>
 </li>
         }

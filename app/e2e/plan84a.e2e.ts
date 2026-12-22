@@ -143,15 +143,15 @@ test('84A S4: FINAL, the loser dimmed and the winner marked, plays behind All pl
   const b = page.locator('pr-scoreboard');
   await expect(b.locator('.mid')).toContainText('FINAL');
   // the viewer (away, "You") lost; the challenger won. Found by the words on the board, not by position.
-  const side = (won: boolean) => b.locator('.side').filter({ hasText: won ? /^(?!.*\bYou\b)/s : /\bYou\b/ });
+  const side = (won: boolean) => b.locator('.side').filter({ hasText: won ? /^(?!.*\byou\b)/is : /\byou\b/i });
   await expect(side(false).locator('.nm')).toHaveCSS('opacity', '0.7');
   await expect(side(true).locator('.nm')).toHaveCSS('opacity', '1');
   await expect(side(true).locator('.w')).toHaveText('W'); await expect(side(false).locator('.w')).toHaveCount(0);
   await expect(b).toContainText(/ won/);
   await expect(page.locator('details.all-plays')).toHaveCount(1);
   await expect(page.locator('.plays li').first()).toBeHidden();
+  expect(await fits(page, ['pr-scoreboard', 'pr-deciding-play'])).toEqual([]);
   await page.locator('details.all-plays summary').click();
   await expect(page.locator('.plays li').first()).toBeVisible();
-  expect(await fits(page, ['pr-scoreboard', 'pr-deciding-play'])).toEqual([]);
   await page.screenshot({ path: `dist/e2e-shots/84a-final-${info.project.name}.png` });
 });

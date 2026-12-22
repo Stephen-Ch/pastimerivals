@@ -21,6 +21,7 @@ import { PerfOverlay, perfFromSearch } from './perf-overlay';
 import { SceneCue } from './pitch-scene';
 import { ArtManifest, CfArt, cfArt, Era, eraOf, fielderArt, isFirstVisit, PairArt, pairArt, ParkLook, parkLookOf, PlayerArt, preloadImages, SEEN_KEY, SideArt, sideArt, WindupArt, windupArt } from './art';
 import { ART_NOTE_SHORT, ArtNoteSeen, artArrival, artNoteDue, markArtNoteShown, setArtArrival } from './art-note';
+import { chanceLine, onBaseAria, onBaseLine } from './odds-words';
 import { battingLine, callFor, countFor, Deco, DECORATION_VERSION, explain, hitsFrom, label, OUTCOMES, OutcomeKey, parseOpen, parseShare, percent, Pick, rate3, resolveDeco, shareUrl, timesLeague } from './logic';
 
 type Role = 'bat' | 'pit';
@@ -84,6 +85,8 @@ export function pitchPhrase(balls: number, strikes: number, cap = false): string
 })
 export class App {
   protected readonly outcomes = OUTCOMES;
+  /** Plan 84A: the bars and the legend: outs first, then the ways on base. */
+  protected readonly barOrder: OutcomeKey[] = ['k', 'oip', 'bb', 'hbp', 'single', 'double', 'triple', 'hr'];
   protected readonly label = label;
   protected readonly lastName = lastName;
   protected readonly percent = percent;
@@ -267,6 +270,17 @@ export class App {
     return [...OUTCOMES].sort((a, b) => m.probabilities[b] - m.probabilities[a]).slice(0, 3)
       .map(o => `${label(o)} ${(m.probabilities[o] * 100).toFixed(0)}%`).join(' · ');
   });
+
+  /** Plan 84A: his chance to get on base here, and in an average matchup (null when the steps are missing). */
+  private readonly onBase = computed(() => {
+    const m = this.matchup();
+    if (!m) return null;
+    const ways = this.barOrder.slice(2), steps = m.steps.filter(s => ways.includes(s.outcome.toLowerCase() as OutcomeKey));
+    return { on: ways.reduce((n, o) => n + m.probabilities[o], 0), average: steps.length === ways.length ? steps.reduce((n, s) => n + s.neutral, 0) : null };
+  });
+  protected readonly onBaseText = computed(() => { const x = this.onBase(); return x ? onBaseLine(x.on, x.average) : ''; });
+  protected readonly oddsAria = computed(() => { const x = this.onBase(), m = this.matchup(); return x && m ? onBaseAria(lastName(m.pitcher.name), lastName(m.batter.name), x.on, x.average, this.topText()) : ''; });
+  protected readonly chanceText = computed(() => { const r = this.result(), m = this.matchup(); return r && m ? chanceLine(label(r.outcome), m.probabilities[r.outcome]) : ''; });
 
   protected readonly simSummary = computed(() => {
     const l = this.simLine();

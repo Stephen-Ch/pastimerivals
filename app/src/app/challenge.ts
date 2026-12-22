@@ -237,6 +237,8 @@ export class ChallengeFlow {
     const ab = this.scene()?.ab ?? this.nextAtBat() ?? this.callSpot();
     return ab ? (this.boardSides().indexOf(ab.battingSide) as 0 | 1) : null;
   });
+  /** Plan 84A: the winner's place on the board (null = tie). */
+  protected readonly boardWinner = computed<0 | 1 | null>(() => { const w = this.game()?.winner ?? -1; return w < 0 ? null : (this.boardSides().indexOf(w) as 0 | 1); });
   protected boardScores(t: [number, number] | null | undefined): [number, number] | null {
     if (!t) return null;
     const [l, r] = this.boardSides();

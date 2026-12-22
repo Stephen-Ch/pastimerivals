@@ -11,7 +11,8 @@
   /* Plan 59 Round 2a: ink, the text band over the park, and the display face (scoreboard numbers, names, result word). */
   --ink: #1d1b19; --band: rgba(0, 0, 0, .55);
   --display: "Oswald", system-ui, sans-serif;
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  /* Plan 84A: the odds bar: strikeout, out in play, walk or hit by pitch, hit */
+  --s-k: #3d3d3a; --s-out: #5e5d58; --s-walk: #2a78d6; --s-hit: #c2551f;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -20,7 +21,7 @@
     --text-primary: #f0efec; --text-secondary: #b9b8ae;
     --card: #23221f; --paper: #e8e1d0;
     --accent: #3987e5; --accent-text: #86b6ef; --on-accent: #0b0b0a; --error: #f2948c;
-    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --s-k: #d6d5ce; --s-out: #b3b2ab; --s-walk: #3f7fd0; --s-hit: #c8642c;
   }
 }
 html, body { margin: 0; background: var(--surface-0); color: var(--text-primary);

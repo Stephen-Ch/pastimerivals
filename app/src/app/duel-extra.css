@@ -16,3 +16,10 @@ button.outline:disabled { border-color: var(--border); color: var(--text-seconda
 .sheet .table-wrap table { table-layout: fixed; }
 .sheet .table-wrap th, .sheet .table-wrap td { padding: 6px 4px; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .sheet .table-wrap th:first-child, .sheet .table-wrap td:first-child { width: 26%; }
+/* Plan 84A: the slice that happened stands tall, the rest fades; outs and ways on base are set apart; how likely it was. */
+.bar-odds .c-bb { margin-left: 2px; }
+.bar-odds.slim { align-items: center; background: none; }
+.bar-odds.slim .seg { height: 50%; opacity: .4; }
+.bar-odds.slim .seg.hit { height: 100%; min-width: 6px; opacity: 1; }
+.chance-tag { flex: none; margin: 0 0 4px; font-size: .8rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (orientation: landscape) and (max-height: 500px) { .chance-tag.with-stage { display: none; } .chance-tag { grid-column: 1 / -1; } }

@@ -333,7 +333,7 @@
     @case ('final') {
       @let g = game();
       <header class="bar"><button type="button" class="link" (click)="leave()">‹ Home</button><button type="button" class="link" (click)="watchAgain()">Watch again</button></header>
-      <pr-scoreboard [look]="parkLook() ?? '1990'" [names]="boardNames()" [short]="boardShort()" [scores]="boardScores(g?.totals ? [g.totals[0], g.totals[1]] : null)" [pills]="boardPills()" />
+      <pr-scoreboard [look]="parkLook() ?? '1990'" [names]="boardNames()" [short]="boardShort()" [scores]="boardScores(g?.totals ? [g.totals[0], g.totals[1]] : null)" [pills]="boardPills()" [final]="true" [winner]="boardWinner()" />
       <main class="flex">
         <h1 #stepTitle tabindex="-1" class="call">{{ finalText() }}</h1>
         @if (announcer() && pbpFinal().length) { <p class="pbp-result">{{ pbpFinal().join(' ') }}</p> }
@@ -357,7 +357,7 @@
           @if (reportNote()) { <p class="note" role="status">{{ reportNote() }}</p> }
           @if (g.notes.some(isClashNote)) { <p class="note">Both of you picked the same player. The challenger picked first, so a backup stepped in.</p> }
           @if (g.notes.includes(capNote)) { <p class="note">{{ capNote }}</p> }
-          <div class="plays-card">
+          <details class="all-plays"><summary>All plays</summary><div class="plays-card">
             @for (h of halvesList(); track h.label) {
               <p class="half-head"><i class="pill" aria-hidden="true" [style.background]="sideColor(h.plays[0].battingSide)"></i>{{ h.label }} · {{ teamWord(h.plays[0].battingSide) }}</p>
               <ol class="plays">
@@ -366,15 +366,15 @@
                 }
               </ol>
             }
-          </div>
+          </div></details>
           <button type="button" class="link small how-link" (click)="openInfo('how')">How the sim works</button>
         } @else {
         @if (g?.notes?.length) { <p class="note">Both of you picked the same player. The challenger picked first, so a backup stepped in.</p> }
-        <ol class="plays">
+        <details class="all-plays"><summary>All plays</summary><ol class="plays">
           @for (a of g?.atBats ?? []; track a.index) {
             <li><span class="muted">{{ a.round > 0 ? 'Extra ' + a.round : '' }}</span> {{ a.batter.name }} vs {{ a.pitcher.name }}: <strong>{{ label(a.outcome) }}</strong>@if (a.points) { +{{ a.points }} }</li>
           }
-        </ol>
+        </ol></details>
         }
         @if (privateLink() && view()?.you === 'opponent') {
           <div class="private">

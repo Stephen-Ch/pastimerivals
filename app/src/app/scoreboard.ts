@@ -21,14 +21,16 @@ export interface BoardInput {
   outs: number | null;
   bases: [boolean, boolean, boolean] | null;
 }
-export interface BoardModel { count: string | null; countLabel: string; scores: [string, string] | null; state: string | null; }
+export interface BoardModel { count: { balls: number; strikes: number } | null; countLabel: string; scores: [string, string] | null; state: string | null; }
 
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** Texts and the screen-reader strings (outs and bases wording kept from challenge.html before Round 2a). */
 export function boardModel(i: BoardInput): BoardModel {
   const b = i.bases;
   return {
-    count: i.count ? `${i.count.balls}-${i.count.strikes}` : null,
-    countLabel: 'Balls and strikes',
+    // Plan 84A: dots to light, never "1-2" (it read as a score).
+    count: i.count ? { balls: Math.min(3, Math.max(0, i.count.balls)), strikes: Math.min(2, Math.max(0, i.count.strikes)) } : null,
+    countLabel: i.count ? `${many(i.count.balls, 'ball')}, ${many(i.count.strikes, 'strike')}` : '',
     scores: i.scores ? [String(i.scores[0]), String(i.scores[1])] : null,
     state: i.outs === null || !b ? null
       : i.outs + ' out, ' + (b[0] ? 'runner on first ' : '') + (b[1] ? 'runner on second ' : '') + (b[2] ? 'runner on third' : ''),
@@ -56,9 +58,10 @@ export const shortYear = (y: number | null | undefined) => y ? `'${String(y).sli
   },
   template: `
     @let m = model();
-    <span class="side" [class.dim]="batting() === 1">
+    <span class="side" [class.dim]="batting() === 1 || winner() === 1">
       @if (pills(); as pl) { <i class="pill" aria-hidden="true" [style.background]="pl[0]"></i> }
       <span class="nm"><span class="full">{{ names()[0] }}</span><span class="short">{{ shortNames()[0] }}</span></span>
+      @if (winner() === 0) { <b class="w" aria-hidden="true">W</b><span class="sr"> won</span> }
       @if (batting() === 0) { <span class="sr"> batting</span> }
       @if (m.scores) { <strong class="num sc">{{ m.scores[0] }}</strong> }
     </span>
@@ -74,12 +77,19 @@ export const shortYear = (y: number | null | undefined) => y ? `'${String(y).sli
           <span class="outs" aria-hidden="true">@for (o of [0, 1, 2]; track o) { <i [class.on]="o < (outs() ?? 0)"></i> }</span>
         </span>
       }
-      @if (m.count) { <span class="num cnt" role="group" [attr.aria-label]="m.countLabel">{{ m.count }}</span> }
+      @if (m.count; as c) {
+        <span class="cnt" role="group" [attr.aria-label]="m.countLabel">
+          <span class="b" aria-hidden="true">B @for (n of [0, 1, 2]; track n) { <i [class.on]="n < c.balls"></i> }</span>
+          <span class="s" aria-hidden="true">S @for (n of [0, 1]; track n) { <i [class.on]="n < c.strikes"></i> }</span>
+        </span>
+      }
+      @if (final()) { <span class="fin">FINAL</span> }
     </span>
-    <span class="side end" [class.dim]="batting() === 0">
+    <span class="side end" [class.dim]="batting() === 0 || winner() === 0">
       @if (m.scores) { <strong class="num sc">{{ m.scores[1] }}</strong> }
       @if (pills(); as pl) { <i class="pill" aria-hidden="true" [style.background]="pl[1]"></i> }
       <span class="nm"><span class="full">{{ names()[1] }}</span><span class="short">{{ shortNames()[1] }}</span></span>
+      @if (winner() === 1) { <b class="w" aria-hidden="true">W</b><span class="sr"> won</span> }
       @if (batting() === 1) { <span class="sr"> batting</span> }
     </span>
   `,
@@ -96,11 +106,15 @@ export const shortYear = (y: number | null | undefined) => y ? `'${String(y).sli
     .dim .nm { opacity: .7; }
     @media (max-width: 439px) { .full { display: none; } .short { display: inline; } }
     @media (max-width: 359px) { :host { gap: 4px; } .side { gap: 4px; } .nm { font-size: .82rem; } }
-    .mid { flex: none; display: flex; align-items: center; gap: 8px; }
+    .mid { flex: none; min-height: 21.1px; display: flex; align-items: center; gap: 8px; }
     .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .num { color: var(--b-num); font-variant-numeric: tabular-nums; }
     .sc { font-size: 1.4rem; line-height: 1; }
-    .cnt { font-size: 1.1rem; min-width: 3ch; text-align: center; }
+    .cnt { display: grid; gap: 1px; font-size: .55rem; line-height: 8px; }
+    .cnt span { display: flex; align-items: center; gap: 2px; }
+    .cnt i { width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--b-fg); box-sizing: border-box; }
+    .cnt i.on { background: var(--b-num); border-color: var(--b-num); }
+    .fin, .w { color: var(--b-num); }
     .state { display: flex; flex-direction: column; align-items: center; gap: 2px; }
     .diamond { width: 44px; height: 30px; display: block; }
     polygon { fill: none; stroke: var(--b-fg); stroke-width: 1.5; }
@@ -130,6 +144,10 @@ export class Scoreboard {
   readonly pills = input<[string, string] | null>(null);
   /** Board position (0 left, 1 right) of the team now batting; null = no dimming (between games, final, The Duel). */
   readonly batting = input<0 | 1 | null>(null);
+
+  /** Plan 84A: the game is over: "FINAL" in the middle, the loser's name dimmed, a W by the winner (board position; null = tie). */
+  readonly final = input(false);
+  readonly winner = input<0 | 1 | null>(null);
 
   protected readonly shortNames = computed(() => this.short() ?? this.names());
   protected readonly colors = computed(() => ERA_BOARD[this.look()] ?? ERA_BOARD['1990']);
