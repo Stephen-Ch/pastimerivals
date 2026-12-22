@@ -125,7 +125,7 @@ describe('App', () => {
     expect(vsFromSearch('')).toBeNull();
   });
 
-  it('a new player sees Pedro vs Ruth, the hint and the art note line (no pop-up, plan 76); Play an inning marks the visit seen (plan 36/39)', async () => {
+  it('a new player sees the first matchup, the hint and the art note line (no pop-up, plan 76); Play an inning marks the visit seen (plan 36/39)', async () => {
     localStorage.removeItem('pr_seen');
     localStorage.removeItem('pr_art_note');
     const fixture = TestBed.createComponent(App);

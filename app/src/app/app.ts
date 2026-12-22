@@ -28,11 +28,13 @@ interface Chosen { id: string; name: string; year: number; line: string; }
 /** Plan 36/39: the first-visit matchup (and the fallback when a random one cannot be had). */
 /** Plan 76 D: a card shows its picture after this long even if the file has not arrived; the opener waits at most this long. */
 export const CARD_WAIT_MS = 1500, OPENER_LIMIT_MS = 3000;
-const DEFAULT_PITCHER: Chosen = { id: 'martp001', name: 'Pedro Martinez', year: 1999, line: '313 K, 37 BB in 835 batters faced' };
-const DEFAULT_BATTER: Chosen = { id: 'ruthb101', name: 'Babe Ruth', year: 1927, line: '192 H, 60 HR, 137 BB in 691 PA' };
+/** Road to 9, 1E: about 20% strikeout, 34% hit, 14% home run by the real odds (OpenerOddsTests.cs); Pedro 1999 vs Ruth 1927 was mostly strikeouts. */
+const DEFAULT_PITCHER: Chosen = { id: 'johnw102', name: 'Walter Johnson', year: 1913, line: '245 K, 40 BB in 1280 batters faced' };
+const DEFAULT_BATTER: Chosen = { id: 'willt103', name: 'Ted Williams', year: 1941, line: '185 H, 37 HR, 147 BB in 606 PA' };
 
 /** Plan 39: one random opening pair from the server. */
 export interface RandomPair { pitcher: Chosen; batter: Chosen; }
+export const OPENER: RandomPair = { pitcher: DEFAULT_PITCHER, batter: DEFAULT_BATTER };
 /** Plan 39: the first pair where both players have drawn art; else the first pair; null when there is none. */
 export function choosePair(pairs: RandomPair[] | null, manifest: ArtManifest | null): RandomPair | null {
   if (!pairs?.length) return null;
@@ -490,9 +492,9 @@ export class App {
   }
 
   /**
-   * Plan 39 E / plan 76 D: a random opening matchup. Starts with no players (so Pedro vs Ruth never flashes; the cards show
+   * Plan 39 E / plan 76 D: a random opening matchup. Starts with no players (so the fallback pair never flashes; the cards show
    * placeholders), waits for the pairs and the art list together for at most OPENER_LIMIT_MS, and takes the first pair with
-   * art for both, else the first pair, else Pedro vs Ruth. A reply after the limit is ignored. A side the player already
+   * art for both, else the first pair, else the first-visit pair. A reply after the limit is ignored. A side the player already
    * picked while waiting is kept; only the empty side is filled.
    */
   private async randomOpener(manifestLoad: Promise<ArtManifest | null>) {

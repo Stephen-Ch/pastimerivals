@@ -229,15 +229,15 @@ test.describe('plan 76 D: no empty card frames', () => {
     expect(h.bad).toEqual([]);
   });
 
-  test('random pairs 4 s late: Pedro 1999 vs Ruth 1927 at 3 s; the late reply is ignored', async ({ context, page }, info) => {
+  test('random pairs 4 s late: the first-visit pair at 3 s; the late reply is ignored', async ({ context, page }, info) => {
     phoneOnly(info);
     const h = await returning(page, context, 4000);
     await page.waitForTimeout(2500);
     await expect(page.locator('.pcard[aria-busy="true"]')).toHaveCount(2);
-    await expect(page.locator('.pcard-wrap .pname').first()).toContainText('1999', { timeout: 1500 });
-    await expect(page.locator('.pcard-wrap .pname').nth(1)).toContainText('1927');
+    await expect(page.locator('.pcard-wrap .pname').first()).toContainText('1913', { timeout: 1500 });
+    await expect(page.locator('.pcard-wrap .pname').nth(1)).toContainText('1941');
     await page.waitForTimeout(1500);   // the reply has come and gone
-    await expect(page.locator('.pcard-wrap .pname').first()).toContainText('1999');
+    await expect(page.locator('.pcard-wrap .pname').first()).toContainText('1913');
     expect(h.requests.filter(r => r.startsWith('GET /api/matchup?')).length).toBe(1);
     await expect.poll(() => finalLoaded(page), { timeout: 8000 }).toEqual([true, true]);
     for (const card of await states(page)) expect(card.map(x => x.s)).not.toContain('pick');

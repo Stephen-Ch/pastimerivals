@@ -38,7 +38,7 @@ describe('Plan 76 D: no empty card frames', () => {
     FakeImage.pending.clear();
     vi.stubGlobal('Image', FakeImage);
     localStorage.setItem('pr_art_note', '1');
-    localStorage.removeItem('pr_seen');   // first visit: Pedro vs Ruth load at once
+    localStorage.removeItem('pr_seen');   // first visit: the fixed opener loads at once
     resetArtNoteVisit();
     randomGate = null;
     globalThis.fetch = (async (url: string) => {
@@ -85,6 +85,7 @@ describe('Plan 76 D: no empty card frames', () => {
   it('a new season with the same picture shows no placeholder; changing one card never touches the other', async () => {
     const f = TestBed.createComponent(App); await settle(f);
     const el = f.nativeElement as HTMLElement, app = f.componentInstance as any;
+    app.batter.set({ id: 'ruthb101', name: 'Babe Ruth', year: 1927, line: '' }); await app.load(); await settle(f);   // road to 9, 1E: the opener is no longer Ruth
     const a = app.pair();
     FakeImage.load(a.pit.card); FakeImage.load(a.bat.card); await settle(f);
     expect(frames(el)).toEqual(['img', 'img']);
@@ -117,17 +118,17 @@ describe('Plan 76 D: no empty card frames', () => {
       expect(btns.map(b => b.getAttribute('aria-busy'))).toEqual([null, null]);
     });
 
-    it('at 3 s with no reply: Pedro vs Ruth, and the late reply is ignored', async () => {
+    it('at 3 s with no reply: the first-visit pair, and the late reply is ignored', async () => {
       let open!: () => void;
       randomGate = new Promise(r => { open = r; });
       const f = TestBed.createComponent(App); await settle(f);
       const app = f.componentInstance as any;
       await wait(3100); await settle(f);
-      expect(app.pitcher().id).toBe('martp001');
-      expect(app.batter().id).toBe('ruthb101');
+      expect(app.pitcher().id).toBe('johnw102');
+      expect(app.batter().id).toBe('willt103');
       open(); await wait(50); await settle(f);
-      expect(app.pitcher().id).toBe('martp001');
-      expect(app.batter().id).toBe('ruthb101');
+      expect(app.pitcher().id).toBe('johnw102');
+      expect(app.batter().id).toBe('willt103');
     });
 
     it('a side the player picks while waiting is kept; the opener fills only the other side', async () => {
