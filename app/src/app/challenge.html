@@ -64,6 +64,8 @@
             <button type="button" class="link small" (click)="openSearch(true)" [disabled]="busy()">Change</button>
           </div>
           @if (s.choices[0].bio) { <p class="bio" [attr.title]="s.choices[0].bio">{{ s.choices[0].bio }}</p> }
+          @if (mode() !== 'cpu') {
+          <!-- Road to 9, 1D: the computer never takes your players, so backups are for friend games only. -->
           <p class="note">Backups, used only if your friend picks the same player:</p>
           <div class="chips">
             @for (rank of [1, 2]; track rank) {
@@ -71,6 +73,7 @@
               <button type="button" class="chip" (click)="editBackup(rank)">{{ b ? b.name + ' ' + b.year : 'Add backup' }}</button>
             }
           </div>
+          }
         } @else {
           @if (!seasonsFor()) {
             @if (!query()) {

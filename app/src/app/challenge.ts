@@ -4,7 +4,7 @@ import { api, FeaturedItem, PlayerHit, SEASON_KIND_TEXT, SeasonItem, seasonKind,
 import { ArtManifest, CfArt, cfArt, eraOf, fielderArt, ParkLook, parkLookOf, preloadImages, SideArt, sideArt, WindupArt, windupArt } from './art';
 import { SIDE_BLANK, sideNameLine, sideRow } from './side-line';
 import { callFor, countFor, hitsFrom, label, resolveDeco } from './logic';
-import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, rowsKey, sitOut, shortName } from './inning';
+import { baseLine, CAP_NOTE, halfChange, halfLabel, halves, inningResult, isClashNote, namesOf, ordinal, playFacts, playLabel, rowsKey, sitOut, shortName } from './inning';
 import { PitchScene, SceneCue } from './pitch-scene';
 import { ERA_BOARD, lastName, Scoreboard } from './scoreboard';
 import { announcerOn } from './announcer-setting';
@@ -389,8 +389,15 @@ export class ChallengeFlow {
     try { this.mine.set(await capi.mine()); } catch { this.mine.set([]); }
   }
 
+  /** Road to 9, 1D: nothing the last game said or showed may stay on screen (or be said again) in the next one. */
+  private clearPlay() {
+    voice.stop(); this.pitchToken++; this.spokenIntro = -1; this.spokenRecap = -1;
+    this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastCall.set(null); this.lastPlay.set(null);
+  }
+
   protected async open(code: string) {
     takeKeyFromHash(code);
+    this.clearPlay();
     this.current.set(code); this.error.set(null); this.step.set('loading');
     try {
       const v = await capi.view(code);
@@ -400,7 +407,6 @@ export class ChallengeFlow {
       this.privateLink.set(v.you === 'visitor' ? null : l.private);
       if (v.status === 'resolved') {
         this.revealed.set(Math.min(watched(code), v.game?.atBats.length ?? 0));
-        this.lastCall.set(null); this.lastPlay.set(null); this.heldScene.set(null);
         this.step.set(this.revealed() >= (v.game?.atBats.length ?? 0) ? 'final' : 'play');
       } else if (v.you === 'creator') {
         this.step.set(v.status === 'expired' ? 'closed' : 'waiting');
@@ -678,7 +684,7 @@ export class ChallengeFlow {
         saveKey(code, r.key);
         this.privateLink.set(links(location.origin, code, r.key).private);
         this.view.set(r.view);
-        this.revealed.set(0); setWatched(code, 0); this.lastCall.set(null); this.lastPlay.set(null); this.heldScene.set(null);
+        this.revealed.set(0); setWatched(code, 0); this.clearPlay();
         this.step.set('play');
       } else {
         const r = this.mode() === 'rematch' ? await capi.rematch(this.current()!, body) : await capi.create(body);
@@ -741,7 +747,7 @@ export class ChallengeFlow {
     this.view.set(r.view);
     this.shareLink.set(links(location.origin, r.code, null).share);
     this.privateLink.set(null);
-    this.revealed.set(0); setWatched(r.code, 0); this.lastCall.set(null); this.lastPlay.set(null); this.heldScene.set(null);
+    this.revealed.set(0); setWatched(r.code, 0); this.clearPlay();
     pushEntry('challenge', `/c/${r.code}`);
     this.mode.set('cpu');
     this.step.set('play');
@@ -874,6 +880,7 @@ export class ChallengeFlow {
     const before: [number, number] = [0, 0];
     g.atBats.slice(0, i).forEach(a => (before[a.battingSide] += a.points));
     return {
+      recapSaid: !firstOfHalf && this.announcer() && this.lastPlay()?.index === i - 1,
       key: ab.seed, index: i, batter: { id: ab.batter.id, name: ab.batter.name }, pitcher: { id: ab.pitcher.id, name: ab.pitcher.name },
       showPitcher: !prev || prev.pitcher.id !== ab.pitcher.id || (inn && firstOfHalf), pitchingSide: 1 - ab.battingSide,
       situation: inn ? { outs: ab.outsBefore ?? 0, bases: ab.basesBefore ?? [null, null, null], inning: ab.inning ?? 1, battingSide: ab.battingSide,
@@ -907,7 +914,7 @@ export class ChallengeFlow {
   });
 
   private pbpCtxFor(ab: CAtBat) {
-    return { key: ab.seed, index: ab.index, count: countFor(ab.outcome, ab.seed, this.deco().deco), runnersOn: (ab.basesBefore ?? []).some(Boolean),
+    return { key: ab.seed, index: ab.index, count: countFor(ab.outcome, ab.seed, this.deco().deco), runnersOn: (ab.basesBefore ?? []).some(Boolean), oneOn: (ab.basesBefore ?? []).filter(Boolean).length === 1,
       throws: ab.pitcher.throws, era: eraOf(ab.pitcher.year), seed: ab.seed };
   }
 
@@ -990,6 +997,7 @@ export class ChallengeFlow {
       key: lp.seed, index: lp.index, ab: this.recapAb(lp), outAt: from => outAt(lp, from), scoreBefore: before, scoreAfter: after,
       lastOfGame: !next, halfEnds: !next || next.inning !== lp.inning || next.battingSide !== lp.battingSide,
       capped: (g.notes ?? []).includes(CAP_NOTE), nextIsNewHalf: !!next && (next.inning !== lp.inning || next.battingSide !== lp.battingSide),
+      pitcherHadK: g.atBats.some(a => a.index < lp.index && a.pitcher.id === lp.pitcher.id && a.outcome === 'k'),
       halfPlays, throws: lp.pitcher.throws, lastScheduledInning: 1,
     });
   }
@@ -1048,12 +1056,7 @@ export class ChallengeFlow {
     const g = this.game();
     return Array.from({ length: Math.max(g?.lineScore?.[0]?.length ?? 0, g?.lineScore?.[1]?.length ?? 0) }, (_, i) => i + 1);
   });
-  protected shortLabel(a: CAtBat) {
-    if (a.outType === 'error') return 'Reached on error';
-    if (a.doublePlay) return 'Double play';
-    if (playFacts(a, this.names()).sacFly) return 'Sacrifice fly';
-    return label(a.outcome);
-  }
+  protected shortLabel(a: CAtBat) { return playLabel(a, this.names()); }
 
   private advance(n: number) {
     const total = this.game()?.atBats.length ?? 0;
@@ -1064,7 +1067,7 @@ export class ChallengeFlow {
 
   protected skipToFinal() { voice.stop(); this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.lastPlay.set(null); this.advance(this.game()?.atBats.length ?? 0); }
 
-  protected watchAgain() { voice.stop(); this.spokenIntro = -1; this.spokenRecap = -1; this.pitchToken++; this.scene.set(null); this.heldScene.set(null); this.pbpLine.set(''); this.revealed.set(0); this.lastCall.set(null); this.lastPlay.set(null); if (this.current()) setWatched(this.current()!, 0); this.step.set('play'); }
+  protected watchAgain() { this.clearPlay(); this.revealed.set(0); if (this.current()) setWatched(this.current()!, 0); this.step.set('play'); }
 
   protected eraOf = eraOf;
 

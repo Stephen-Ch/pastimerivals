@@ -161,6 +161,8 @@ const DP_SHORT = def('dp.643', 'Six-four-three, two down.', 'excited');
 
 // Recaps (inning games).
 const RUNS = [null, def('runs.1', 'A run scores.', 'rising'), def('runs.2', 'Two runs score.', 'rising'), def('runs.3', 'Three runs score.', 'excited'), def('runs.4', 'Four runs score.', 'excited')];
+/** Road to 9, 1D: text only (no clip is recorded for it). */
+const SLAM = def('rc.slam', 'Grand slam!', 'excited');
 const TIES = def('rc.ties', 'That ties it!', 'excited');
 const AHEAD = def('rc.ahead', 'That puts them ahead!', 'excited');
 const RC_DP = def('rc.dp', 'A double play!', 'rising');
@@ -231,7 +233,8 @@ const PAUSE_NAME = 350;
 // ---------------- Intro ----------------
 export interface Person { id: string; name: string; }
 export interface Situation { outs: number; bases: (string | null)[]; inning: number; battingSide: number; firstOfHalf: boolean; deficit: number; lastScheduledInning: number; }
-export interface IntroCtx { key: string; index: number; batter: Person; pitcher: Person; showPitcher: boolean; pitchingSide: number | null; situation: Situation | null; }
+export interface IntroCtx { key: string; index: number; batter: Person; pitcher: Person; showPitcher: boolean; pitchingSide: number | null; situation: Situation | null;
+  /** Road to 9, 1D: the last play's recap is on screen and already gave the bases and outs. */ recapSaid?: boolean; }
 export interface Intro { extra: PbpLine | null; pitcher: PbpLine | null; batter: PbpLine; lead: string; }
 
 /** Plan 71: the spoken extra-inning line (its text is shown separately, as the written note). */
@@ -241,11 +244,11 @@ export function extraStart(sit: Situation | null): boolean {
   return !!sit && sit.firstOfHalf && sit.inning > sit.lastScheduledInning && !!sit.bases[1];
 }
 
-function batterGroup(sit: Situation | null): string[] {
+function batterGroup(sit: Situation | null, recapSaid = false): string[] {
   if (!sit) return LEAD.plain;
   const on = sit.bases.filter(Boolean).length;
   const bottom = sit.battingSide === 0;
-  if (on === 3) return LEAD.loaded;
+  if (on === 3 && !recapSaid) return LEAD.loaded;
   if (bottom && sit.inning >= sit.lastScheduledInning && sit.deficit >= 0 && sit.deficit === on && on > 0) return LEAD.winning;
   if (sit.deficit > 0 && sit.deficit === on + 1) return LEAD.tying;
   if (sit.deficit >= 0 && sit.deficit === on && on > 0 && !(bottom && sit.inning >= sit.lastScheduledInning)) return LEAD.ahead;
@@ -259,12 +262,12 @@ function batterGroup(sit: Situation | null): string[] {
 
 /** The lead-in an intro would use, ignoring the no-repeat rule (used for "the previous at-bat's lead-in"). */
 export function rawLead(ctx: IntroCtx): string {
-  return pick(rnd(`${ctx.key}:intro:${ctx.index}`), batterGroup(ctx.situation));
+  return pick(rnd(`${ctx.key}:intro:${ctx.index}`), batterGroup(ctx.situation, ctx.recapSaid));
 }
 
 /** Intro lines, shown before the Pitch tap. prevLead = rawLead of the previous at-bat (never repeated when there is a choice). */
 export function intro(ctx: IntroCtx, prevLead: string | null): Intro {
-  const group = batterGroup(ctx.situation);
+  const group = batterGroup(ctx.situation, ctx.recapSaid);
   let lead = rawLead(ctx);
   if (lead === prevLead && group.length > 1) lead = group[(group.indexOf(lead) + 1) % group.length];
   let pitcher: PbpLine | null = null;
@@ -277,7 +280,7 @@ export function intro(ctx: IntroCtx, prevLead: string | null): Intro {
 }
 
 // ---------------- Pitches ----------------
-export interface PitchCtx { key: string; index: number; count: AtBatCount; runnersOn: boolean; throws: string | null | undefined; era: Era; seed: string; }
+export interface PitchCtx { key: string; index: number; count: AtBatCount; runnersOn: boolean; /** Exactly one runner; missing = not known. */ oneOn?: boolean; throws: string | null | undefined; era: Era; seed: string; }
 /** audio (plan 46): the short spoken call for a lead-up pitch; null on the final pitch. */
 export interface PitchLines { delivery: PbpLine | null; call: PbpLine | null; typeWord: boolean; audio: string | null; }
 
@@ -296,6 +299,7 @@ export function pitchLines(ctx: PitchCtx, i: number): PitchLines {
     if (before.balls === 3 && before.strikes === 2) opts = DELIV_PAYOFF;
     else if (before.strikes === 2) opts = before.balls === 0 ? [DELIV_OHTWO, ...DELIV_TWO] : DELIV_TWO;
     else opts = DELIV[`${ctx.runnersOn ? 'stretch' : 'windup'}.${role}`];
+    if (ctx.runnersOn && ctx.oneOn === false) opts = opts.filter(k => k !== 'd.checks');
     delivery = line([P(pick(r, opts))]);
   }
   if (i >= lead.length) return { delivery, call: null, typeWord: wantType, audio: null };
@@ -389,6 +393,8 @@ export interface RecapCtx {
   halfPlays: RecapAb[];               // plays of this half up to and including this one
   throws: string | null | undefined;  // the pitcher's throwing hand
   lastScheduledInning: number;
+  /** Road to 9, 1D: this pitcher struck somebody out earlier in the game; missing = not known. */
+  pitcherHadK?: boolean;
 }
 
 export function recapLines(ctx: RecapCtx): PbpLine[] {
@@ -397,16 +403,17 @@ export function recapLines(ctx: RecapCtx): PbpLine[] {
   const bat = ab.battingSide, other = 1 - bat;
   const runs = ab.scored.length;
   const role = roleOf(ctx.throws);
+  if (ab.outcome === 'hr' && runs === 4) out.push(line([P(SLAM)]));
   // Game over first: walk-off or the home team not needing to bat.
   if (ctx.lastOfGame) {
-    const homeWins = ctx.scoreAfter[0] > ctx.scoreAfter[1];
+    const homeWins = ctx.scoreAfter[0] > ctx.scoreAfter[1], tied = ctx.scoreAfter[0] === ctx.scoreAfter[1];
     if (bat === 0 && homeWins && runs > 0) {
       out.push(line([P(ab.outcome === 'hr' ? WALKOFF_HR : pick(r, WALKOFF))]));
       return out;
     }
     if (runs > 0) out.push(line([P(RUNS[Math.min(4, runs)]!)]));
     if (bat === 1 && homeWins) out.push(line([P(NO_BAT)]));
-    out.push(line([P(pick(r, GAME_OVER)), P(WIN_SIDE[homeWins ? 0 : 1])]));
+    out.push(line([P(pick(r, GAME_OVER)), P(tied ? `sc.tied.${Math.min(20, ctx.scoreAfter[0])}` : WIN_SIDE[homeWins ? 0 : 1])]));
     return out;
   }
   if (runs > 0) {
@@ -425,7 +432,7 @@ export function recapLines(ctx: RecapCtx): PbpLine[] {
   // Pitcher recap.
   const kInHalf = ctx.halfPlays.filter(p => p.outcome === 'k').length;
   const oneTwoThree = ctx.halfEnds && ctx.halfPlays.length === 3 && ctx.halfPlays.every(p => p.outsAfter > p.outsBefore && p.scored.length === 0) && !ctx.capped;
-  if (ab.outcome === 'k') out.push(line([P(kInHalf >= 2 || oneTwoThree ? P_DEAL[role] : pick(r, P_K[role]))]));
+  if (ab.outcome === 'k') out.push(line([P(kInHalf >= 2 || oneTwoThree ? P_DEAL[role] : pick(r, ctx.pitcherHadK === false ? P_K[role].slice(1) : P_K[role]))]));
   else if ((['bb', 'hbp', 'single', 'double', 'triple'] as OutcomeKey[]).includes(ab.outcome) && (ab.basesAfter[1] || ab.basesAfter[2]) && ab.outsAfter < 3)
     out.push(line([P(pick(r, P_JAM[role]))]));
   if (ctx.halfEnds) {
@@ -445,7 +452,7 @@ export function recapLines(ctx: RecapCtx): PbpLine[] {
 // ---------------- Checks used by tests ----------------
 export const ALL_KEYS = () => Object.keys(PHRASES);
 /** Plan 46: text-only call keys (lead-up pitch calls are spoken from AUDIO_PHRASES instead). Matched at the start of the key. */
-export const TEXT_ONLY_PREFIXES = ['ball.', 'called.', 'strike.', 'corner.', 'swing.', 'swungthrough.', 'foul.', 'foulst.', 's.', 'count.'];
+export const TEXT_ONLY_PREFIXES = ['ball.', 'called.', 'strike.', 'corner.', 'swing.', 'swungthrough.', 'foul.', 'foulst.', 's.', 'count.', 'rc.slam'];
 export const isTextOnly = (k: string) => TEXT_ONLY_PREFIXES.some(x => k.startsWith(x));
 /** Plan 46: every clip the recorder makes: spoken text phrases plus the audio-only calls. */
 export const spokenKeys = () => [...ALL_KEYS().filter(k => !isTextOnly(k)), ...Object.keys(AUDIO_PHRASES)];

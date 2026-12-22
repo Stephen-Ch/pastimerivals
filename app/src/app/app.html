@@ -180,7 +180,7 @@
         his league the player was.</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Outcome</th><th>{{ m.batter.name }}</th><th>{{ m.pitcher.name }}</th><th>Neutral</th><th>This matchup</th></tr></thead>
+          <thead><tr><th>Outcome</th><th>{{ lastName(m.batter.name) }}</th><th>{{ lastName(m.pitcher.name) }}</th><th>Neutral</th><th>This matchup</th></tr></thead>
           <tbody>
             @for (o of outcomes; track o) {
               @let s = stepFor(o);

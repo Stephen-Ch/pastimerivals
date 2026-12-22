@@ -83,6 +83,7 @@ export function pitchPhrase(balls: number, strikes: number, cap = false): string
 export class App {
   protected readonly outcomes = OUTCOMES;
   protected readonly label = label;
+  protected readonly lastName = lastName;
   protected readonly percent = percent;
   protected readonly timesLeague = timesLeague;
   /** Plan 73 Part C: the clutch setup line and each result's consequence (for fun; not spoken, not shared). */

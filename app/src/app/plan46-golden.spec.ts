@@ -30,7 +30,7 @@ export function pitchGolden(): { text: string; n: number } {
   return { text: fnv(out.join('|')), n };
 }
 
-export function introRecapGolden(): string {
+export function introRecapGolden(skipTies = false): string {
   const out: string[] = [];
   const sitFor = (i: number): Situation | null => i % 11 === 0 ? null : ({
     outs: i % 3, bases: [i & 1 ? 'a' : null, i & 2 ? 'b' : null, i & 4 ? 'c' : null], inning: 1 + (i % 10), battingSide: (i >> 3) & 1,
@@ -56,6 +56,7 @@ export function introRecapGolden(): string {
     const ctx: RecapCtx = { key: `r${i % 41}`, index: i, ab, outAt: f => (f === 0 ? 'second' : f === 1 ? 'third' : 'home'), scoreBefore: sb, scoreAfter: sa,
       lastOfGame: i % 17 === 0, halfEnds: outsAfter === 3 || i % 19 === 0, capped: i % 23 === 0, nextIsNewHalf: i % 2 === 0, halfPlays: [ab, ab, ab].slice(0, 1 + (i % 3)),
       throws: ['R', 'L', null][i % 3], lastScheduledInning: 1 + (i % 9) };
+    if (skipTies && ctx.lastOfGame && sa[0] === sa[1]) continue;
     out.push(recapLines(ctx).map(lineText).join('/'));
   }
   return fnv(out.join('|'));
@@ -67,7 +68,9 @@ describe('plan 46: text track golden', () => {
     expect(g.text).toBe('aa111400');
   });
   it('intro and recap lines are unchanged', () => {
-    const g = introRecapGolden();
-    expect(g).toBe('ea597b1f');
+    // Road to 9, 1D: a tie no longer names a winner (road9-lines.spec.ts), so the full hash moved from ea597b1f.
+    // Without tied endings the code before that change gives this same first hash: every other line is as it was.
+    expect(introRecapGolden(true)).toBe('d24b5719');
+    expect(introRecapGolden()).toBe('4f866e2b');
   });
 });

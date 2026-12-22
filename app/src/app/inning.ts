@@ -1,5 +1,5 @@
 import { CAtBat, CGame, CPlayer, CSlot } from './challenge-api';
-import { PlayFacts, ServerOutType } from './logic';
+import { label, PlayFacts, ServerOutType } from './logic';
 
 /** Plan 38: helpers for inning games (base line, half labels, line score, lineup rules). Pure functions, no Angular. */
 
@@ -121,6 +121,16 @@ export function inningResult(game: CGame, you: number | null, name: (side: numbe
   const tail = `${hi}-${lo}${walkOff ? ' on a walk-off' : ''}`;
   if (you === null) return `${name(game.winner)} wins ${tail}`;
   return game.winner === you ? `You win ${tail}` : `You lose ${lo}-${hi}${walkOff ? ' on a walk-off' : ''}`;
+}
+
+/** Short words for the list of plays. */
+const OUT_WORD: Record<string, string> = { ground: 'Ground out', fly: 'Fly out', line: 'Line out', pop: 'Pop out' };
+export function playLabel(a: CAtBat, names: Map<string, string>): string {
+  if (a.outType === 'error') return 'Reached on error';
+  if (a.doublePlay) return 'Double play';
+  if (playFacts(a, names).sacFly) return 'Sacrifice fly';
+  if (a.outcome === 'hr' && a.points === 4) return 'Grand slam';
+  return (a.outcome === 'oip' && OUT_WORD[a.outType ?? '']) || label(a.outcome);
 }
 
 /** Plays grouped by half for the final list. */
