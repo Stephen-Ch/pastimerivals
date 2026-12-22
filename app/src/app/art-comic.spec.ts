@@ -7,7 +7,7 @@ const man: ArtManifest = {
            'batter/1920-1945/light/a': '/art/ba.webp', 'batter/1920-1945/light/b': '/art/bb.webp',
            'pitcher/1990-2025/line/a': '/art/pla.webp', 'pitcher/1990-2025/line/b': '/art/plb.webp',
            'batter/1920-1945/line/a': '/art/bla.webp', 'batter/1920-1945/line/b': '/art/blb.webp' },
-  tones: { martp001: 'darkbrown', ruthb101: 'light', oliveguy: 'olive', medguy: 'mediumbrown' },
+  hold: ['nobody01'], tones: { martp001: 'darkbrown', ruthb101: 'light', oliveguy: 'olive', medguy: 'mediumbrown' },
 };
 
 describe('comic art (plan 18, plan 52)', () => {

@@ -16,7 +16,7 @@ describe('plan 36', () => {
   }, 30000);
 
   it('uses the pitcher windup only for a researched tone, mirrored for lefties', () => {
-    const m = { tones: { p1: 'olive' }, sheets: { 'pitcher/1990-2025/light': '/p.webp' } } as unknown as ArtManifest;
+    const m = { hold: ['nobody'], tones: { p1: 'olive' }, sheets: { 'pitcher/1990-2025/light': '/p.webp' } } as unknown as ArtManifest;
     expect(windupArt(m, 'p1', '1990-2025', 'L')).toEqual({ sheet: '/p.webp', mirror: true });
     expect(windupArt(m, 'p1', '1990-2025', 'R')!.mirror).toBe(false);
     expect(windupArt(m, 'nobody', '1990-2025', 'R')).toBeNull();

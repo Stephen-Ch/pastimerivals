@@ -114,7 +114,7 @@ describe('plan 59 r5 test 4: fielder zoom (pure)', () => {
 
 const M = (over: Partial<ArtManifest> = {}): ArtManifest => ({
   cell: [364, 480], frames: 8, sheets: { 'pitcher/1990-2025/light': '/w.webp' }, cards: {},
-  tones: { ruth: 'light', aaron: 'darkbrown', clem: 'mediumbrown', oli: 'olive' },
+  hold: ['nobody'], tones: { ruth: 'light', aaron: 'darkbrown', clem: 'mediumbrown', oli: 'olive' },
   cf: {
     cell: [364, 480],
     back: { '1990-2025/light': '/bl.webp', '1990-2025/darkbrown': '/bd.webp', '1920-1945/light': '/b20.webp' },

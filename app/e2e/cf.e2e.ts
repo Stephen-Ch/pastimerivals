@@ -2,6 +2,8 @@
 // (righty, lefty, untoned batter): the CF layer shows at the windup cue, stage steady, no scroll. Untoned pitcher: no
 // windup at all (D2). Screenshots go to $CF_SHOTS when set (pilot review only).
 import { expect, Page, test } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from './harness';
 
 const SIZES: [number, number][] = [[320, 568], [390, 844], [568, 320]];
@@ -39,9 +41,15 @@ for (const tag of ['cf', 'cfl', 'cfline'] as const) {
   }
 }
 
-test('r5 untoned pitcher: no windup and no CF shot (D2)', async ({ context, page }, info) => {
+test('r5 pitcher held for a tone check: no windup and no CF shot (D2)', async ({ context, page }, info) => {
   test.skip(info.project.name !== 'phone', 'one size');
   const hn = await serve(context, { storage: { pr_seen: '1' }, fixtures: fx('cfnopit') });
+  // Road to 9, 1C: only a held player has no tone now, so this pitcher is put on the hold list.
+  await context.route('**/art-manifest.json', async r => {
+    const m = JSON.parse(readFileSync(join(__dirname, '..', 'public', 'art-manifest.json'), 'utf8')) as { tones: Record<string, string>; hold: string[] };
+    delete m.tones['smoltj01']; m.hold.push('smoltj01');
+    await r.fulfill({ json: m });
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.waitForLoadState('networkidle');
@@ -52,6 +60,18 @@ test('r5 untoned pitcher: no windup and no CF shot (D2)', async ({ context, page
   clearInterval(poll);
   expect(seen).toBe(0);
   expect(hn.requests.some(r => r.includes('/art/cf-'))).toBe(false);
+  expect(hn.bad).toEqual([]);
+});
+
+test('road to 9, 1C: a pitcher nobody has researched gets the CF shot in the light default', async ({ context, page }, info) => {
+  test.skip(info.project.name !== 'phone', 'one size');
+  const hn = await serve(context, { storage: { pr_seen: '1' }, fixtures: fx('cfnopit') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Pitch', exact: true }).click();
+  await page.locator('pr-pitch-scene .windup.cf').waitFor({ timeout: 15_000 });
+  expect(hn.requests.some(r => /\/art\/cf-back-\d{4}-light-/.test(r))).toBe(true);
   expect(hn.bad).toEqual([]);
 });
 

@@ -15,7 +15,7 @@ describe('side-on scene (plan 32C)', () => {
 
   it('uses line art for batters with no researched tone', () => {
     const m = { side: { cell: [520, 480], footY: 470, sheets: { '1990/line': '/a.webp', '1990/darkbrown': '/b.webp' }, frames: { '1990/line': [], '1990/darkbrown': [] } },
-      tones: { known1: 'darkbrown' } } as unknown as ArtManifest;
+      hold: ['nobody'], tones: { known1: 'darkbrown' } } as unknown as ArtManifest;
     expect(sideArt(m, 'known1', 1995)).toEqual({ sheet: '/b.webp', frames: [], lineArt: false });
     expect(sideArt(m, 'nobody', 1995)).toEqual({ sheet: '/a.webp', frames: [], lineArt: true });
   }, 30000);

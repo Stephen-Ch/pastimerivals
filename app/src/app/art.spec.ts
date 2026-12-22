@@ -27,7 +27,7 @@ import { ArtManifest, sideArt, sideKey, windupArt } from './art';
 describe('plan 59 r4: uniform colours follow the card era', () => {
   const sheets: Record<string, string> = { '1920/light': '/old-1920-l.webp', '1920/line': '/line-1920.webp', '1920/1920/light': '/r-1920-1920-l.webp', '1920/1946/light': '/r-1920-1946-l.webp', '1956/1946/darkbrown': '/r-1956-1946-d.webp', '1956/1970/darkbrown': '/r-1956-1970-d.webp', '1956/darkbrown': '/old-1956-d.webp' };
   const frames = Object.fromEntries(Object.keys(sheets).map(k => [k, []]));
-  const m = { cell: [364, 480], frames: 8, sheets: { 'pitcher/1990-2025/darkbrown': '/w.webp' }, cards: {}, tones: { lite: 'light', oli: 'olive', mb: 'mediumbrown', dk: 'darkbrown' }, side: { cell: [520, 480], footY: 470, sheets, frames } } as unknown as ArtManifest;
+  const m = { cell: [364, 480], frames: 8, sheets: { 'pitcher/1990-2025/darkbrown': '/w.webp' }, cards: {}, hold: ['nobody'], tones: { lite: 'light', oli: 'olive', mb: 'mediumbrown', dk: 'darkbrown' }, side: { cell: [520, 480], footY: 470, sheets, frames } } as unknown as ArtManifest;
   it('sideKey: look by helmet rules, colours by card era', () => {
     expect([1945, 1946, 1955, 1956, 1969, 1970, 1989, 1990].map(y => sideKey(y, 'light')))
       .toEqual(['1920/1920/light', '1920/1946/light', '1920/1946/light', '1956/1946/light', '1956/1946/light', '1956/1970/light', '1956/1970/light', '1990/1990/light']);
