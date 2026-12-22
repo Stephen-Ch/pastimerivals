@@ -245,6 +245,9 @@ describe('Plan 44: art and scene', () => {
       const count = countFor('hr', 'w3', '3');
       await vi.advanceTimersByTimeAsync(count.leadUp.length * (LEAD_TL.end * 1000 + 60) + 1500);
       f.detectChanges();
+      expect((f.nativeElement as HTMLElement).querySelector('.park .words text')).toBeNull();   // road to 9, 2D: still in the air
+      await vi.advanceTimersByTimeAsync(1150);
+      f.detectChanges();
       expect((f.nativeElement as HTMLElement).querySelector('.park .words text')?.textContent).toContain('GONE!');
     } finally { vi.useRealTimers(); }
   });

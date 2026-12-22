@@ -14,7 +14,7 @@ import { CLUTCH_SETUP, clutchNext } from './clutch';
 import { CardFlip, FlipCard, loadImage } from './card-flip';
 import { announcerOn } from './announcer-setting';
 import { intro, lineText, PbpLine, pitchLines, rawLead, resultLine } from './pbp';
-import { bedFor, reactionFor, voice, voiceFor } from './audio';
+import { bedFor, reactionFor, reactNow, voice, voiceFor } from './audio';
 import { voiceOn } from './voice-setting';
 import { VoiceButton } from './voice-button';
 import { PerfOverlay, perfFromSearch } from './perf-overlay';
@@ -783,7 +783,7 @@ export class App {
     this.voiceCue(c, lines, r);
     if (c.moment === 'windup') { if (lines.delivery) this.pbpLine.set(lineText(lines.delivery)); return; }
     if (c.moment === 'plate' && !c.final && lines.call) { this.pbpLine.set(lineText(lines.call)); return; }
-    if ((c.moment === 'plate' && c.final) || ((c.moment === 'skipped' || c.moment === 'end') && !this.pbpResult())) {
+    if ((c.moment === 'plate' && c.final && !c.park) || c.moment === 'land' || ((c.moment === 'skipped' || c.moment === 'end') && !this.pbpResult())) {
       const t = this.pbpResultText(r);
       this.pbpLine.set(t); this.pbpResult.set(t);
       if (voiceOn()) { if (c.moment === 'skipped') voice.stop(); void voice.say(this.pbpResultLine(r), 'result', this.practiceVoice()); }
@@ -837,7 +837,7 @@ export class App {
     // Plan 50B: the final delivery line is text only, so the result line plays during the field view.
     if (c.moment === 'windup') { this.windupSeen.add(c.index); return; }
     if (c.moment === 'plate' && !c.final) { if (this.windupSeen.has(c.index)) void voice.sayCall(lines.audio, v); return; }
-    if (c.moment === 'plate' && c.final) voice.react(reactionFor(r.outcome), r.seed, c.swellDelay ?? 0.3);   // plan 73 A4: a slowed home run's roar waits for normal speed
+    if (reactNow(c, r.outcome)) voice.react(reactionFor(r.outcome), r.seed, c.swellDelay ?? 0.3);   // plan 73 A4: a slowed home run's roar waits for normal speed
   }
 
   protected sceneDone() {

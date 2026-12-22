@@ -319,6 +319,16 @@ export function buildPlay(inp: ParkInput): ParkPlay {
   return play('ground', len, s, segs, fs, g, field, tf);
 }
 
+/** Road to 9: when the viewer can see how the play ends (play time): over the wall, first bounce, the catch, or the throw at the bag. */
+export function landAt(p: ParkPlay): number {
+  const s = p.segs[0], last = p.segs[p.segs.length - 1];
+  const when = (seen: (d: number, a: number) => boolean) => { for (let t = s.t0; t < s.t1; t += 0.01) { const [x, y] = ballAt(p, t), [d, a] = polar([x, y]); if (seen(d, a)) return t; } return s.t1; };
+  if (p.kind === 'hr') return when((d, a) => d >= wallDist(a));
+  if (p.kind === 'single' && s.roll) return when(d => d >= 150);   // through the infield
+  if (p.kind === 'ground' || p.kind === 'force' || (p.kind === 'dp' && s.bounce)) return last.t0;
+  return s.t1;
+}
+
 /** Ball position (x, y, height) at scene time t. */
 export function ballAt(p: ParkPlay, t: number): [number, number, number] {
   let s = p.segs[0];

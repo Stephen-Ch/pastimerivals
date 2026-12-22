@@ -25,6 +25,8 @@ export const BED_GAIN = 0.12, FX_GAIN = 0.35, FADE_S = 1, DUCK_S = 0.05;
 export const voiceFor = (newestYear: number): Voice => (newestYear < 1960 ? 'classic' : 'modern');
 /** Crowd bed by the same newest season (plan 50 E). */
 export const bedFor = (y: number) => (y < 1920 ? 'bed-1901' : y < 1946 ? 'bed-1920' : y < 1980 ? 'bed-1956' : 'bed-1990');
+/** Road to 9, 2D: the crowd reacts when the result shows: at the plate, or at the landing in the field view. A home run's swell rises with the ball. */
+export const reactNow = (c: { moment: string; final: boolean; park?: true }, outcome: string) => c.moment === 'land' ? outcome !== 'hr' : c.moment === 'plate' && c.final && (!c.park || outcome === 'hr');
 /** Crowd reaction for a result (plan 45 G): never a team, only the play. */
 export function reactionFor(outcome: string, o: { error?: boolean; walkOff?: boolean } = {}): Reaction | null {
   if (o.walkOff) return 'swell';

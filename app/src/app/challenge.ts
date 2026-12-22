@@ -9,7 +9,7 @@ import { PitchScene, SceneCue } from './pitch-scene';
 import { ERA_BOARD, lastName, Scoreboard } from './scoreboard';
 import { announcerOn } from './announcer-setting';
 import { extraStart, intro, isExtraLine, IntroCtx, lineText, PbpLine, pitchLines, rawLead, recapLines, RecapAb, resultLine } from './pbp';
-import { bedFor, reactionFor, voice, voiceFor } from './audio';
+import { bedFor, reactionFor, reactNow, voice, voiceFor } from './audio';
 import { voiceOn } from './voice-setting';
 import { VoiceButton } from './voice-button';
 import { outAt } from './inning';
@@ -1052,7 +1052,7 @@ export class ChallengeFlow {
     this.voiceCue(c, lines, s.ab);
     if (c.moment === 'windup') { if (lines.delivery) this.pbpLine.set(lineText(lines.delivery)); return; }
     if (c.moment === 'plate' && !c.final && lines.call) { this.pbpLine.set(lineText(lines.call)); return; }
-    if ((c.moment === 'plate' && c.final) || ((c.moment === 'skipped' || c.moment === 'end') && !this.pbpResultShown)) {
+    if ((c.moment === 'plate' && c.final && !c.park) || c.moment === 'land' || ((c.moment === 'skipped' || c.moment === 'end') && !this.pbpResultShown)) {
       this.pbpResultShown = true;
       this.pbpLine.set(this.pbpResultFor(s.ab));
       if (voiceOn()) { if (c.moment === 'skipped') voice.stop(); void voice.say(this.pbpResultLineFor(s.ab), 'result', this.gameVoice()); }
@@ -1090,7 +1090,7 @@ export class ChallengeFlow {
     const v = this.gameVoice();
     if (c.moment === 'windup') { this.windupSeen.add(c.index); return; }   // plan 50B: final delivery is text only
     if (c.moment === 'plate' && !c.final) { if (this.windupSeen.has(c.index)) void voice.sayCall(lines.audio, v); return; }
-    if (c.moment === 'plate' && c.final) voice.react(reactionFor(ab.outcome, { error: ab.outType === 'error', walkOff: this.walkOff(ab) }), ab.seed, 0.3);
+    if (reactNow(c, ab.outcome)) voice.react(reactionFor(ab.outcome, { error: ab.outType === 'error', walkOff: this.walkOff(ab) }), ab.seed, 0.3);
   }
 
   private recapAb(a: CAtBat): RecapAb {

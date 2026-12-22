@@ -47,7 +47,7 @@ function testSide() {
   return { sheet: '/s.webp', frames, lineArt: false } as never;
 }
 
-async function runCase(k: Case): Promise<{ cues: string[]; end: number; hash: string; n: number; pre: string }> {
+async function runCase(k: Case): Promise<{ cues: string[]; end: number; hash: string; n: number; pre: string; rest: string }> {
   const draws: number[] = [];
   const spy = vi.spyOn(BallparkView.prototype, 'draw').mockImplementation(function (this: unknown, t: number) { draws.push(t); });
   try {
@@ -70,16 +70,17 @@ async function runCase(k: Case): Promise<{ cues: string[]; end: number; hash: st
     f.detectChanges();
     const c = f.componentInstance as unknown as { frame(): unknown; windFrame(): number; parkFade(): number; parkWord(): unknown; parkShake(): number; board(): unknown; step(): number };
     const lead = count.leadUp.length;
-    const samples: string[] = [];
+    const samples: string[] = [], rest: string[] = [];
     for (let ms = 0; ms < 15000 && end < 0; ms += 10) {
       await vi.advanceTimersByTimeAsync(10);
       if (k.leadOnly && c.step() >= lead) break;
       f.detectChanges();
       samples.push(JSON.stringify([c.step(), pickFrame(c.frame() as Frame), c.windFrame(), c.parkFade(), pickWord(c.parkWord() as FxWord | null), c.parkShake(), c.board(), draws.length ? draws[draws.length - 1] : null]));
+      rest.push(JSON.stringify([c.step(), pickFrame(c.frame() as Frame), c.windFrame(), c.parkFade(), c.parkShake(), { ...(c.board() as object), caption: '' }, draws.length ? draws[draws.length - 1] : null]));
     }
     if (k.leadOnly) { const i = cues.findIndex(x => x.startsWith(`${lead}:`)); if (i >= 0) cues.length = i; }
     f.destroy();
-    return { cues, end: k.leadOnly ? -1 : end, hash: fnv(samples.join('|')), n: samples.length, pre: fnv(samples.slice(0, -1).join('|')) };
+    return { cues, end: k.leadOnly ? -1 : end, hash: fnv(samples.join('|')), n: samples.length, pre: fnv(samples.slice(0, -1).join('|')), rest: fnv(rest.slice(0, -1).join('|')) };
   } finally { spy.mockRestore(); }
 }
 
@@ -91,6 +92,11 @@ const P75_AFTER_END: Record<string, { hash: string; pre: string }> = {
   triple: { hash: '545bcfc7', pre: '8be2f4f8' }, 'windup-double': { hash: 'bf1fe7a6', pre: '21603a0' },
 };
 
+/** Road to 9, 2D: every case with its word and caption left out, recorded on the scene before the result waited for the landing. */
+const ROAD9_REST = '{"k":"86a65c0b","bb":"de83b0f2","hbp":"980e88b4","single":"d068fcec","double":"288d9ff4","triple":"75811f57","oip":"3e5d17b9","hr-leadups":"b5e7a412","hr-itp":"f4ed14eb","windup-double":"4e6db366","windup-hr-leadups":"592dcfff","text-only-hr":"1cf30e0c","hr-off":"63aeb613"}';
+/** Cases whose result word or caption now waits; ROAD9_REST proves the rest of each is unchanged. */
+const ROAD9_HASH: Record<string, { hash: string; pre: string }> = {"double":{"hash":"600fc3ca","pre":"ae6f4496"},"triple":{"hash":"8ce41f6f","pre":"811506a0"},"windup-double":{"hash":"7d18654b","pre":"df7830c5"},"hr-off":{"hash":"3af805bc","pre":"e62b7eda"}};
+
 describe('plan 73 snapshot (wall clock)', () => {
   it('every case matches the c5cbfdd snapshot', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -98,11 +104,17 @@ describe('plan 73 snapshot (wall clock)', () => {
       const got: Record<string, unknown> = {};
       for (const k of SNAP_CASES) got[k.name] = await runCase(k);
       if (!BIG_SNAPSHOT) { expect(JSON.stringify(got)).toBe('RECORD ME'); return; }
+      const restNow = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, (v as { rest: string }).rest]));
+      expect(JSON.stringify(restNow)).toBe(ROAD9_REST);
       for (const k of SNAP_CASES) {
-        const { pre, ...g } = got[k.name] as { pre: string };
-        const want = { ...(BIG_SNAPSHOT[k.name] as object), ...(P75_AFTER_END[k.name] ? { hash: P75_AFTER_END[k.name].hash } : {}) };
+        const { pre, rest, ...g } = got[k.name] as { pre: string; rest: string };
+        // Road to 9, 2D: a field view adds one 'land' cue, and nothing else moves.
+        const landed = g as unknown as { cues: string[] }, lands = landed.cues.filter(x => x.includes(':land:')).length;
+        expect(lands, k.name + ' landings').toBe(landed.cues.some(x => x.includes(':park:')) ? 1 : 0);
+        landed.cues = landed.cues.filter(x => !x.includes(':land:'));
+        const want = { ...(BIG_SNAPSHOT[k.name] as object), ...(P75_AFTER_END[k.name] ? { hash: P75_AFTER_END[k.name].hash } : {}), ...(ROAD9_HASH[k.name] ? { hash: ROAD9_HASH[k.name].hash } : {}) };
         expect(g, k.name).toEqual(want);
-        if (P75_AFTER_END[k.name]) expect(pre, k.name + ' before the end').toBe(P75_AFTER_END[k.name].pre);
+        if (P75_AFTER_END[k.name]) expect(pre, k.name + ' before the end').toBe(ROAD9_HASH[k.name]?.pre ?? P75_AFTER_END[k.name].pre);
       }
     } finally { vi.useRealTimers(); }
   }, 120000);

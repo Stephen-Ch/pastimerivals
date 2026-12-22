@@ -2,7 +2,7 @@ import { afterRenderEffect, Component, computed, DestroyRef, ElementRef, inject,
 import { CfArt, Era, FielderArt, ParkLook, SideArt, WindupArt } from './art';
 import { BallparkView } from './ballpark-view';
 import { Call, countFor, Deco, finalCaption, FinalKind, OutcomeKey, PITCH_CAPTION, PitchKind, PlayFacts, Trajectory } from './logic';
-import { buildPlay, CF_F, cfLayout, hasPark, ParkPlay, PITCHER_CELL_FOOT, SIDE_F, sideCamera, WINDUP_F, WINDUP_FOOT, windupCamera, windupSpriteH } from './park';
+import { buildPlay, CF_F, cfLayout, hasPark, landAt, ParkPlay, PITCHER_CELL_FOOT, SIDE_F, sideCamera, WINDUP_F, WINDUP_FOOT, windupCamera, windupSpriteH } from './park';
 import { backdropKey, BackdropPlace, BackdropView, FielderSheet, LOOKS, renderBackdrop } from './park-draw';
 import { parkOn } from './park-setting';
 import { sceneT, slowWindow, SlowWindow, wallFor, wallRun } from './scene-clock';
@@ -405,12 +405,11 @@ export function frameAt(pl: Plan, t: number): Frame {
 export function wordStart(pl: Plan): number { return Math.max(pl.p.tTarget + 0.2, pl.exitT + 0.02); }
 
 /** The impact word at time t; it fades out at `end` (the side view's end, or the park view's end in plan 44). */
-export function wordAt(pl: Plan, t: number, end: number): FxWord | undefined {
+export function wordAt(pl: Plan, t: number, end: number, w0 = wordStart(pl)): FxWord | undefined {
   const { s } = pl;
   const tr = s.call?.trajectory ?? null;
   const itp = !!s.call?.insideTheParkHr;
   const words = s.isFinal ? fxWord(s.outcome, s.m, tr, itp, !!s.big) : null;
-  const w0 = wordStart(pl);
   if (!words || t < w0 || w0 >= end - 0.15) return undefined;
   const u = (t - w0) / Math.min(0.2, end - w0);   // Plan 59 Round 3: arrival 200 ms where the window allows (was 150)
   const longest = Math.max(...words.map(x => x.length));
@@ -425,6 +424,12 @@ export function wordAt(pl: Plan, t: number, end: number): FxWord | undefined {
   const punch = punchWave(pl, t);
   if (punch) w.punch = punch;
   return w;
+}
+
+/** Road to 9, 2D: words that tell the result wait for the landing in the field view; CRACK! is the bat, and does not. */
+export function wordWaits(pl: Plan): boolean {
+  const { s } = pl, w = fxWord(s.outcome, s.m, s.call?.trajectory ?? null, !!s.call?.insideTheParkHr, !!s.big);
+  return !!w && w[0] !== 'CRACK!';
 }
 
 /** Plan 73 A3: the strikeout word lands with a short downward punch (0..1 of 2 px) over its first 120 ms. */
@@ -502,7 +507,9 @@ export function backdropPlace(view: BackdropView, mirror: boolean, w: number, h:
 
 /** Side-on view of the whole at-bat: a short count for show, then the real result. */
 /** Plan 42: index = pitch (leadUp.length = the final pitch). */
-export interface SceneCue { index: number; final: boolean; moment: 'windup' | 'enter' | 'plate' | 'park' | 'end' | 'skipped';
+export interface SceneCue { index: number; final: boolean; moment: 'windup' | 'enter' | 'plate' | 'park' | 'land' | 'end' | 'skipped';
+  /** Road to 9: on the final plate cue, the field view follows and a 'land' cue will tell the result; until then it stays open. */
+  park?: true;
   /** Plan 73 A4: on the final plate cue of a slowed home run, the wall seconds until normal speed resumes (the crowd swell waits for it). */
   swellDelay?: number; }
 
@@ -908,8 +915,9 @@ export class PitchScene {
     const end = pk ? pk.end : plan.tl.end;
     // Plan 73 A2: the slow window (a non-ITP home run's final pitch, big moments on, field view present)
     const w = slowWindow({ isFinal: final, outcome: this.outcome(), motion: m, itp: !!plan.s.call?.insideTheParkHr, tPark: pk?.tPark ?? plan.p.tPlate }, this.bigMoments(), !!pk);
-    const wStart = wordStart(plan);
-    let cleared = false, called = false, parked = false;
+    const tLand = pk ? pk.tPark + landAt(pk.play) : Infinity;
+    const wStart = pk && wordWaits(plan) ? tLand : wordStart(plan);
+    let cleared = false, called = false, parked = false, landed = false;
     const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn: FrameRequestCallback) => setTimeout(() => fn(performance.now()), 16) as unknown as number;
     const lead0 = plan.s.windup ? WINDUP_S : 0;
     const idx = this.step();
@@ -928,17 +936,22 @@ export class PitchScene {
       if (!called && t >= plan.p.tPlate) {
         called = true;
         if (lead) this.setBoard(lead.balls, lead.strikes, PITCH_CAPTION[lead.kind]);
-        else if (fin) this.board.update(b => ({ ...b, caption: fin }));
-        this.emitCue(w ? { index: idx, final, moment: 'plate', swellDelay: wallFor(w.to, w) - wallFor(plan.p.tPlate, w) } : { index: idx, final, moment: 'plate' });
+        else if (fin && !pk) this.board.update(b => ({ ...b, caption: fin }));
+        this.emitCue({ index: idx, final, moment: 'plate', ...(w ? { swellDelay: wallFor(w.to, w) - wallFor(plan.p.tPlate, w) } : {}), ...(pk ? { park: true as const } : {}) });
       }
       if (pk && t >= pk.tPark) {
         if (!parked) { parked = true; this.emitCue({ index: idx, final, moment: 'park' }); }
+        if (!landed && t >= tLand) {
+          landed = true;
+          if (fin) this.board.update(b => ({ ...b, caption: fin }));
+          this.emitCue({ index: idx, final, moment: 'land' });
+        }
         const pt = t - pk.tPark;
         this.parkFade.set(Math.min(1, pt / PARK_FADE));
         this.parkView()?.draw(Math.min(pk.play.len, pt));
         // Plan 73 A2/A3: in the slow window the shake and the word's arrival keep wall speed (the word still fades by scene time)
         const wt = wallRun(t, wall, wStart, w);
-        this.parkWord.set(wordAt(plan, wt, end + (wt - t)) ?? null);
+        this.parkWord.set(wordAt(plan, wt, end + (wt - t), wStart) ?? null);
         this.parkShake.set(shakePx(shakeWave(plan, wallRun(t, wall, plan.p.tTarget, w)), shakeUnit(this.fit()?.s)));
         if (w) {
           const ball = pt >= RING_FROM && pt < RING_TO ? this.parkView()?.ballScreen(Math.min(pk.play.len, pt)) ?? null : null;

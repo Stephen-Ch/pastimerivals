@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { BallparkView } from './ballpark-view';
 import { callFor, countFor, OutcomeKey } from './logic';
-import { buildPlay } from './park';
+import { buildPlay, landAt } from './park';
 import { parkOn } from './park-setting';
 import { fxWord, LEAD_TL, motionFor, parkTiming, PitchScene, planPitch, plateBox, punchWave, ringAt, SceneCue, shakePx, shakeUnit, shakeWave, wordAt, WINDUP_S, windupFrameAt } from './pitch-scene';
 import { sceneT, slowWindow, wallFor } from './scene-clock';
@@ -103,7 +103,10 @@ describe('plan 73 big moments: slow window in the scene', () => {
       expect(draws[draws.length - 1][0]).toBeLessThan(1.5);   // slowed: 1.5 wall s after the park took over, less than 1.5 play s has passed
       const plate = cues.find(x => x.final && x.moment === 'plate')!;
       expect(plate.swellDelay).toBeCloseTo(0.875, 9);
-      expect(c.parkWord()?.lines).toEqual(['HOME', 'RUN!']);
+      // Road to 9, 2D: the word waits until the ball is over the wall
+      const word = pk.tPark + landAt(pk.play), to = async (sceneS: number) => { await vi.advanceTimersByTimeAsync(Math.max(0, Math.round(t0 + wallFor(sceneS, w) * 1000 - performance.now()))); f.detectChanges(); };
+      await to(word - 0.03); expect(c.parkWord()).toBeNull();
+      await to(word + 0.1); expect(c.parkWord()?.lines).toEqual(['HOME', 'RUN!']);
       // ends at wallFor(end) (within one 16 ms frame and a timer tick)
       await vi.advanceTimersByTimeAsync(10000);
       const expectEnd = t0 + wallFor(pk.end, w) * 1000;
