@@ -35,6 +35,10 @@ public interface IMatchupOracle
     Rates? PitcherAtBat(PickRef pitcherBatting, PickRef pitcher) => Odds(pitcherBatting, pitcher);
     /// <summary>Road to 9: the relief seasons offered in the manager game's draft.</summary>
     IReadOnlyList<PickRef> Relievers() => Array.Empty<PickRef>();
+    /// <summary>Deeper calls: his real chance to steal second, or null when his season has no steal record.</summary>
+    double? StealChance(PickRef player) => null;
+    /// <summary>Deeper calls: the seasons of men put on a bench to run.</summary>
+    IReadOnlyList<PickRef> FastMen() => Array.Empty<PickRef>();
     /// <summary>Plan 38: loads anything slow before a claim transaction starts.</summary>
     void Warm() { }
 }

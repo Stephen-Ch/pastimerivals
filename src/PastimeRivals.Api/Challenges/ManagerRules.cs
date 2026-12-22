@@ -10,36 +10,64 @@ public sealed record DraftOffers(IReadOnlyList<PickRef> Starters, IReadOnlyList<
 /// <summary>Road to 9: rules of the 3-inning manager game around the engine: draft, team check, seeds, odds, and the stored result.</summary>
 public static class ManagerRules
 {
-    public const int RulesVersion = 2, Choices = 3, BenchSize = 3, PenSize = 3, DraftLevel = 2, SeedBytes = 32;
+    public const int RulesVersion = 4, FirstRulesVersion = 2, Choices = 3, BenchSize = 3, PenSize = 3, DraftLevel = 2, SeedBytes = 32;
     public const string Shape = "Pick 1 starting pitcher, 9 batters, 3 bench bats and 3 relievers.";
 
     public static bool IsPitcherSlot(int slot) => slot == 0 || slot >= ManagedGame.FirstReliever;
 
-    /// <summary>Starter, bats and bench from the "Good" pool whatever the computer's level; relievers from the best third. Null while a pool is empty.</summary>
-    public static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next, IEnumerable<string>? taken = null)
+    /// <summary>How many of the best relief seasons count as closers (never more than half the list).</summary>
+    public const int Closers = 150;
+    /// <summary>The level a bench star is drawn from, whatever the computer's level.</summary>
+    public const int StarLevel = 4;
+    /// <summary>The easiest computer changes a man only for twice the gain the others ask for (tuned with ManagerGameStudyTests, so the easiest level stays easy).</summary>
+    public static double ComputerGain(int level) => (level <= Rules.MinLevel ? 2 : 1) * SkipperGame.ComputerGain;
+
+    /// <summary>
+    /// Starter and bats from the "Good" pool whatever the computer's level. Each bench: a star, a fast man, an ordinary bat (slots 10 to 12).
+    /// Each bullpen: a closer and two ordinary relievers (slots 13 to 15). Null while a pool is empty.
+    /// </summary>
+    public static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next)
     {
-        var used = new HashSet<string>(taken ?? Array.Empty<string>());
-        PickRef? Take(Func<PickRef?> draw) { var p = draw(); if (p is not null) used.Add(p.Id); return p; }
-        PickRef? Good(bool pit) => Take(() => Rules.DrawAtLevel(oracle, pit, DraftLevel, used, next));
-        var pool = new[] { oracle.Relievers() };
-        PickRef? Relief() => Take(() => Rules.DrawRandom(pool, used, next));
-        static List<PickRef>? Many(int n, Func<PickRef?> one)
-        {
-            var l = new List<PickRef>();
-            for (var i = 0; i < n; i++) { if (one() is not { } p) return null; l.Add(p); }
-            return l;
-        }
+        var used = new HashSet<string>();
+        PickRef? Take(PickRef? p) { if (p is not null) used.Add(p.Id); return p; }
+        PickRef? Good(bool pit) => Take(Rules.DrawAtLevel(oracle, pit, DraftLevel, used, next));
+        static List<PickRef>? All(params PickRef?[] l) => l.Any(p => p is null) ? null : l.Select(p => p!).ToList();
         static List<IReadOnlyList<PickRef>>? Sets(int n, Func<List<PickRef>?> one)
         {
             var l = new List<IReadOnlyList<PickRef>>();
             for (var i = 0; i < n; i++) { if (one() is not { } p) return null; l.Add(p); }
             return l;
         }
-        var starters = Many(Choices, () => Good(true));
-        var bats = Sets(ManagedGame.LineupLength, () => Many(Choices, () => Good(false)));
-        var benches = Sets(Choices, () => Many(BenchSize, () => Good(false)));
-        var pens = Sets(Choices, () => Many(PenSize, Relief));
+        var starters = All(Good(true), Good(true), Good(true));
+        var bats = Sets(ManagedGame.LineupLength, () => All(Good(false), Good(false), Good(false)));
+        var benches = Sets(Choices, () => Bench(oracle, StarLevel, DraftLevel, used, next));
+        var pens = Sets(Choices, () => Bullpen(oracle, used, next));
         return starters is null || bats is null || benches is null || pens is null ? null : new DraftOffers(starters, bats, benches, pens);
+    }
+
+    private static List<PickRef>? Bench(IMatchupOracle oracle, int star, int other, ISet<string> used, Func<int, int> next)
+    {
+        var l = new List<PickRef>();
+        foreach (var draw in new Func<PickRef?>[] { () => Rules.DrawAtLevel(oracle, false, star, used, next), () => Rules.DrawRandom(new[] { oracle.FastMen() }, used, next), () => Rules.DrawAtLevel(oracle, false, other, used, next) })
+        {
+            if (draw() is not { } p) return null;
+            used.Add(p.Id); l.Add(p);
+        }
+        return l;
+    }
+
+    private static List<PickRef>? Bullpen(IMatchupOracle oracle, ISet<string> used, Func<int, int> next)
+    {
+        var all = oracle.Relievers();   // best first
+        var top = new[] { (IReadOnlyList<PickRef>)all.Take(Math.Min(Closers, all.Count / 2)).ToArray() };
+        var rest = new[] { (IReadOnlyList<PickRef>)all.Skip(all.Count / 2).ToArray() };
+        var l = new List<PickRef>();
+        foreach (var pool in new[] { top, rest, rest })
+        {
+            if (Rules.DrawRandom(pool, used, next) is not { } p) return null;
+            used.Add(p.Id); l.Add(p);
+        }
+        return l;
     }
 
     /// <summary>A manager team: slot 0 the starter, 1 to 9 the order, 10 to 12 the bench, 13 to 15 the relievers; one player each, nobody twice.</summary>
@@ -67,7 +95,7 @@ public static class ManagerRules
     public static EraRules EraOf(IReadOnlyList<PickRef> home, IMatchupOracle oracle) =>
         EraRules.From(home.Take(ManagedGame.FirstBench).Select((p, i) => (p.Year, oracle.LeagueOf(p, pitcher: i == 0)))) with { DesignatedHitter = true };
 
-    /// <summary>The computer's starter and nine bats at its level; it never uses any of the user's players. Null while data loads.</summary>
+    /// <summary>The computer's starter, nine bats, bench and bullpen; bats at its level, a fast man, and relievers like the user's. It never uses any of the user's players. Null while data loads.</summary>
     public static IReadOnlyList<PickRef>? DrawComputer(IMatchupOracle oracle, int level, IEnumerable<string> taken, Func<int, int> next)
     {
         var used = taken.ToHashSet();
@@ -78,7 +106,8 @@ public static class ManagerRules
             used.Add(p.Id);
             team.Add(p);
         }
-        return team;
+        if (Bench(oracle, level, level, used, next) is not { } bench || Bullpen(oracle, used, next) is not { } pen) return null;
+        return team.Concat(bench).Concat(pen).ToList();
     }
 
     /// <summary>One game: the two rosters by slot number, with every pairing's odds worked out once.</summary>
@@ -93,7 +122,7 @@ public static class ManagerRules
             return _odds[(side, batter, pitcher)] = oracle.Odds(b, p) ?? throw new InvalidOperationException($"No odds for {b.Id} vs {p.Id}.");
         }
         public ManagedGame.Setup Setup(EraRules era, Func<int, ulong> seedFor) => new(Odds, (s, n) => Player(s, n).Id, era.RunnerOnSecondInExtras, seedFor,
-            s => BaseRunning.ReachOnErrorShare(Player(1 - s, 0).Year));   // the starter's season stands in for that team's fielding all game
+            s => BaseRunning.ReachOnErrorShare(Player(1 - s, 0).Year), Steal: (s, n) => oracle.StealChance(Player(s, n)));   // the starter's season stands in for that team's fielding all game
     }
 
     /// <summary>The at-bats in the shape every stored inning game uses.</summary>

@@ -47,7 +47,8 @@ public sealed class PlayService(IStatsSource source)
         public Rates Neutral { get; }
         public IReadOnlyList<TeamRow> Teams { get; }
         public Platoon NeutralPlatoon { get; }
-        public IReadOnlyList<Challenges.PickRef>? TopBat, TopPit, Relievers;
+        public StealTable Steals { get; }
+        public IReadOnlyList<Challenges.PickRef>? TopBat, TopPit, Relievers, FastMen;
         public readonly Dictionary<(bool Pit, int Level), IReadOnlyList<Challenges.PickRef>[]> Levels = new();
         public readonly ConcurrentDictionary<(string Id, bool Pit), string> Bios = new();
         private Dictionary<int, double>? _batMean, _pitMean;
@@ -93,6 +94,7 @@ public sealed class PlayService(IStatsSource source)
             Pit = b.Catalog.Pitchers.Where(r => r.Counts.Pa > 0).GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Year).ToList());
             Neutral = b.Catalog.Neutral();
             NeutralPlatoon = b.Catalog.PlatoonOver();
+            Steals = b.Steals ?? StealTable.BuiltIn;
         }
     }
 
@@ -452,6 +454,18 @@ public sealed class PlayService(IStatsSource source)
                     .OrderBy(r => d.Score(r, true)).ThenBy(r => r.Id, StringComparer.Ordinal).ThenBy(r => r.Year).ToList();
                 return d.Relievers = all.Take((all.Count + 2) / 3).Select(r => new Challenges.PickRef(r.Id, r.Year)).ToList();
             }
+        }
+
+        public double? StealChance(Challenges.PickRef p) => d.Steals.Chance(p.Id, p.Year);
+
+        /// <summary>Deeper calls: real-workload batting seasons with enough tries to steal second, and a chance that is worth sending him in for.</summary>
+        public const int FastTries = 20;
+        public const double FastChance = .78;
+        public IReadOnlyList<Challenges.PickRef> FastMen()
+        {
+            var all = RandomPool(false, Challenges.Rules.MinLevel);
+            lock (d)
+                return d.FastMen ??= all.SelectMany(e => e).Where(p => d.Steals.Tries(p.Id, p.Year) >= FastTries && d.Steals.Chance(p.Id, p.Year) >= FastChance).ToList();
         }
 
         public IReadOnlyList<Challenges.PickRef> Top50(bool pitchers)

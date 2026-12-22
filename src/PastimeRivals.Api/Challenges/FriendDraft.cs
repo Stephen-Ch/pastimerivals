@@ -19,7 +19,34 @@ public static class FriendDraft
 
     /// <summary>The invited friend's cards: one fixed deal per game, clear of the challenger's players. Dealing again would show, by who never comes up, whom the challenger has.</summary>
     public static DraftOffers? OffersFor(IMatchupOracle oracle, string secret, string code, IEnumerable<string> challenger) =>
-        ManagerRules.Draft(oracle, DailyGame.Random(secret, $"friend:{code}", "draft"), challenger);
+        Draft(oracle, DailyGame.Random(secret, $"friend:{code}", "draft"), challenger);
+
+    /// <summary>The friend game's cards: starter, bats and bench from the "Good" pool; relievers from the best third. Null while a pool is empty.</summary>
+    private static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next, IEnumerable<string>? taken = null)
+    {
+        var used = new HashSet<string>(taken ?? Array.Empty<string>());
+        PickRef? Take(Func<PickRef?> draw) { var p = draw(); if (p is not null) used.Add(p.Id); return p; }
+        PickRef? Good(bool pit) => Take(() => Rules.DrawAtLevel(oracle, pit, ManagerRules.DraftLevel, used, next));
+        var pool = new[] { oracle.Relievers() };
+        PickRef? Relief() => Take(() => Rules.DrawRandom(pool, used, next));
+        static List<PickRef>? Many(int n, Func<PickRef?> one)
+        {
+            var l = new List<PickRef>();
+            for (var i = 0; i < n; i++) { if (one() is not { } p) return null; l.Add(p); }
+            return l;
+        }
+        static List<IReadOnlyList<PickRef>>? Sets(int n, Func<List<PickRef>?> one)
+        {
+            var l = new List<IReadOnlyList<PickRef>>();
+            for (var i = 0; i < n; i++) { if (one() is not { } p) return null; l.Add(p); }
+            return l;
+        }
+        var starters = Many(ManagerRules.Choices, () => Good(true));
+        var bats = Sets(ManagedGame.LineupLength, () => Many(ManagerRules.Choices, () => Good(false)));
+        var benches = Sets(ManagerRules.Choices, () => Many(ManagerRules.BenchSize, () => Good(false)));
+        var pens = Sets(ManagerRules.Choices, () => Many(ManagerRules.PenSize, Relief));
+        return starters is null || bats is null || benches is null || pens is null ? null : new DraftOffers(starters, bats, benches, pens);
+    }
 
     public static string? Validate(IReadOnlyList<SlotPick>? picks, IReadOnlyList<int>? plan)
     {

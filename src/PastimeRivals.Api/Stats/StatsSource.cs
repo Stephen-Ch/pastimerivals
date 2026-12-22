@@ -11,7 +11,8 @@ public sealed record PersonRow(string Id, string First, string Last, string Bats
     public string Name => $"{First} {Last}".Trim();
 }
 
-public sealed record StatsBundle(StatsCatalog Catalog, IReadOnlyList<PersonRow> People, IReadOnlyList<TeamRow>? Teams = null);
+/// <param name="Steals">Null: the steal records built into the app.</param>
+public sealed record StatsBundle(StatsCatalog Catalog, IReadOnlyList<PersonRow> People, IReadOnlyList<TeamRow>? Teams = null, StealTable? Steals = null);
 
 public interface IStatsSource
 {

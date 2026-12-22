@@ -35,9 +35,12 @@ public sealed class ManagedGame
     /// <param name="Ids">Ids(side, roster number): the player id.</param>
     /// <param name="SeedFor">seed for plate appearance number n.</param>
     /// <param name="ReachOnError">reach-on-error share per batting side.</param>
+    /// <param name="Steal">Steal(side, roster number): his real chance to steal second, or null without a record. Read by SkipperGame only.</param>
+    /// <param name="ComputerGain">How much win chance the computer must gain before it changes a man. Read by SkipperGame only.</param>
     /// <param name="PitcherFor">PitcherFor(side, inning): who starts that inning, when both sides set it before the game (friend games). Null: the starter stays until a call.</param>
     public sealed record Setup(Func<int, int, int, Rates> Rates, Func<int, int, string> Ids, bool RunnerOnSecondInExtras, Func<int, ulong> SeedFor, Func<int, double> ReachOnError,
-        int Innings = ScheduledInnings, int ExtraInnings = MaxExtraInnings, bool Managed = true, Func<int, int, int>? PitcherFor = null);
+        int Innings = ScheduledInnings, int ExtraInnings = MaxExtraInnings, bool Managed = true, Func<int, int, int>? PitcherFor = null,
+        Func<int, int, double?>? Steal = null, double ComputerGain = SkipperGame.ComputerGain);
 
     /// <summary>What a plate appearance is worth to the batting side, in runs (linear weights).</summary>
     public static double RunValue(Rates r) => .32 * (r[Outcome.Bb] + r[Outcome.Hbp]) + .47 * r[Outcome.Single] + .77 * r[Outcome.Double] + 1.04 * r[Outcome.Triple] + 1.4 * r[Outcome.Hr]
@@ -120,18 +123,7 @@ public sealed class ManagedGame
             }
             justAsked = false;
             int spot = _next[side], batter = _order[side][spot], pitcher = _pitcher[1 - side];
-            var seed = _g.SeedFor(_plays.Count);
-            var outcome = Simulator.Draw(_g.Rates(side, batter, pitcher), new SeededRandom(seed));
-            var run = new SeededRandom(seed ^ 0xBA5E0B5E0B5E0B5EUL);
-            var ot = outcome == Outcome.Oip ? BaseRunning.SplitOip(run, _g.ReachOnError(side)) : OutType.None;
-            var p = BaseRunning.Apply(outcome, ot, outs, bases, _g.Ids(side, batter), run);
-            var scored = p.Scored.Count;
-            if (runs + scored >= limit && outcome != Outcome.Hr)
-            {
-                p = HalfInning.WalkOff(p, limit - runs);
-                scored = limit - runs;
-            }
-            if (runs + scored >= limit) p = p with { BasesAfter = new string?[3] };
+            var (p, scored, seed) = AtBat(_g, _plays.Count, side, batter, pitcher, outs, bases, runs, limit);
             _plays.Add(new ManagedPlay(_plays.Count, _inning, side, spot, batter, pitcher, seed, p, scored));
             runs += scored;
             _totals[side] += scored;
@@ -142,6 +134,24 @@ public sealed class ManagedGame
             if (runs >= limit) break;
         }
         return true;
+    }
+
+    /// <summary>One plate appearance, cut short when it brings in the winning run (limit: the runs the half may still use).</summary>
+    internal static (PlayResult Play, int Runs, ulong Seed) AtBat(Setup g, int index, int side, int batter, int pitcher, int outs, string?[] bases, int runs, int limit)
+    {
+        var seed = g.SeedFor(index);
+        var outcome = Simulator.Draw(g.Rates(side, batter, pitcher), new SeededRandom(seed));
+        var run = new SeededRandom(seed ^ 0xBA5E0B5E0B5E0B5EUL);
+        var ot = outcome == Outcome.Oip ? BaseRunning.SplitOip(run, g.ReachOnError(side)) : OutType.None;
+        var p = BaseRunning.Apply(outcome, ot, outs, bases, g.Ids(side, batter), run);
+        var scored = p.Scored.Count;
+        if (runs + scored >= limit && outcome != Outcome.Hr)
+        {
+            p = HalfInning.WalkOff(p, limit - runs);
+            scored = limit - runs;
+        }
+        if (runs + scored >= limit) p = p with { BasesAfter = new string?[3] };
+        return (p, scored, seed);
     }
 
     /// <summary>The question rule inside a half inning: only when it matters, and only when somebody better is waiting.</summary>
