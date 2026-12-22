@@ -61,7 +61,7 @@ public sealed class MemoryChallengeStore : IChallengeStore
     }
     public Task CreateChallengeAsync(Challenge c, IReadOnlyList<StoredPick> picks, string keyHash, string ip)
     {
-        lock (_gate) { _ch[c.Code] = (c, ip); _picksByCode[c.Code] = picks.ToList(); _keys[keyHash] = (c.Code, 0); }
+        lock (_gate) { if (_ch.ContainsKey(c.Code)) throw new InvalidOperationException("Duplicate code."); _ch[c.Code] = (c, ip); _picksByCode[c.Code] = picks.ToList(); _keys[keyHash] = (c.Code, 0); }
         return Task.CompletedTask;
     }
     public Task<Challenge?> GetAsync(string code) { lock (_gate) return Task.FromResult(_ch.TryGetValue(code, out var v) ? v.C : null); }
