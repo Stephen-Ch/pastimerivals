@@ -23,7 +23,17 @@ public sealed record AtBatOut(int Index, int Round, int BattingSide, PlayerOut P
     int? Inning = null, int? Spot = null, int? OutsBefore = null, int? OutsAfter = null, string?[]? BasesBefore = null, string?[]? BasesAfter = null,
     string? OutType = null, IReadOnlyList<string>? Scored = null, IReadOnlyList<string>? RunnersOut = null, bool? DoublePlay = null, bool? SacFly = null);
 public sealed record GameOut(IReadOnlyList<IReadOnlyList<PlayerOut>> Lineups, IReadOnlyList<AtBatOut> AtBats, int[] Totals, int Winner, IReadOnlyList<string> Notes,
-    int[][]? LineScore = null, int? Innings = null, IReadOnlyList<IReadOnlyList<string>>? LineupSources = null, int? ScheduledInnings = null);
+    int[][]? LineScore = null, int? Innings = null, IReadOnlyList<IReadOnlyList<string>>? LineupSources = null, int? ScheduledInnings = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<MoveOut>? Moves = null);
+/// <summary>
+/// Deeper calls: a steal or a change of player in a manager game, before at-bat number BeforePlay. Kind: safe, caught (stealing second), pitcher, hitter.
+/// For a steal In is the runner and Out the man he ran for (the same man when he ran himself). A man caught for the third out ends the half, so that at-bat is the other side's.
+/// </summary>
+public sealed record MoveOut(int BeforePlay, int Inning, int Side, string Kind, PlayerOut In, PlayerOut Out)
+{
+    internal static List<MoveOut> List(IEnumerable<ManagerRules.Move> moves, IReadOnlyList<IReadOnlyList<PlayerOut>> lineups) =>
+        moves.Select(m => new MoveOut(m.BeforePlay, m.Inning, m.Side, m.Kind.ToString().ToLowerInvariant(), lineups[m.Side][m.In], lineups[m.Side][m.Out])).ToList();
+}
 /// <summary>Plan 38: the game's era rules (shown before the game too: the friend needs to know 8 or 9 batters).</summary>
 public sealed record EraOut(bool Dh, bool RunnerOnSecond, int Season, int Batters)
 {
@@ -787,7 +797,8 @@ public static partial class ChallengeEndpoints
                 }
                 game = new GameOut(lu, outs, ch.Totals!, ch.Winner ?? -1, ch.Notes ?? new List<string>(), inn.LineScore, inn.Innings,
                     inn.Lineups.Select(team => (IReadOnlyList<string>)team.Select(e => e.From).ToList()).ToList(),
-                    inn.RulesVersion is ManagerRules.RulesVersion or FriendDraft.RulesVersion ? ManagedGame.ScheduledInnings : null);
+                    inn.RulesVersion is ManagerRules.RulesVersion or ManagerRules.FirstRulesVersion or FriendDraft.RulesVersion ? ManagedGame.ScheduledInnings : null,
+                    inn.RulesVersion == ManagerRules.RulesVersion ? MoveOut.List(ManagerRules.MovesOf(await store.PicksAsync(ch.Code)), lu) : null);
             }
             var lineups = new List<IReadOnlyList<PlayerOut>>();
             for (var sd = 0; sd < 2 && game is null; sd++)

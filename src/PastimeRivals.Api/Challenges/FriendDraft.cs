@@ -21,6 +21,9 @@ public static class FriendDraft
     public static DraftOffers? OffersFor(IMatchupOracle oracle, string secret, string code, IEnumerable<string> challenger) =>
         Draft(oracle, DailyGame.Random(secret, $"friend:{code}", "draft"), challenger);
 
+    /// <summary>The challenger's cards: a fresh deal each time.</summary>
+    public static DraftOffers? NewOffers(IMatchupOracle oracle, Func<int, int> next) => Draft(oracle, next);
+
     /// <summary>The friend game's cards: starter, bats and bench from the "Good" pool; relievers from the best third. Null while a pool is empty.</summary>
     private static DraftOffers? Draft(IMatchupOracle oracle, Func<int, int> next, IEnumerable<string>? taken = null)
     {
@@ -70,7 +73,7 @@ public static class FriendDraft
 
     // ---- The plan is kept beside the picks: rows 21 to 23, the place in "year". ----
     public static IEnumerable<StoredPick> PlanRows(int side, IReadOnlyList<int> plan) => plan.Select((slot, i) => new StoredPick(side, PlanSlot + i, 0, "plan", slot));
-    public static List<int> PlanOf(IEnumerable<StoredPick> rows, int side) => rows.Where(p => p.Side == side && p.Slot >= PlanSlot).OrderBy(p => p.Slot).Select(p => p.Year).ToList();
+    public static List<int> PlanOf(IEnumerable<StoredPick> rows, int side) => rows.Where(p => p.Side == side && p.Slot is >= PlanSlot and < PlanSlot + ManagedGame.ScheduledInnings).OrderBy(p => p.Slot).Select(p => p.Year).ToList();
     /// <summary>The players only. Every reader of stored picks goes through this.</summary>
     public static IEnumerable<StoredPick> Players(IEnumerable<StoredPick> rows) => rows.Where(p => p.Slot < PlanSlot);
     private static List<PickRef> TeamOf(IEnumerable<StoredPick> rows, int side) => Players(rows).Where(p => p.Side == side).OrderBy(p => p.Slot).Select(p => new PickRef(p.PlayerId, p.Year)).ToList();
@@ -102,6 +105,6 @@ public static class FriendDraft
         if (s.Capped) notes.Add("The game was cut short by a safety limit.");
         var teams = new[] { home, away };
         var lineups = teams.Select((t, side) => (IReadOnlyList<LineupEntry>)t.Select((p, i) => new LineupEntry(p.Id, p.Year, from[side][i])).ToList()).ToList();
-        return new GameResult(seed, teams.Select(t => t.ToArray()).ToArray(), ManagerRules.AtBats(s, table), s.Totals, s.Winner, notes, new InningData(RulesVersion, era, lineups, s.LineScore, s.Innings));
+        return new GameResult(seed, teams.Select(t => t.ToArray()).ToArray(), ManagerRules.AtBats(s.Plays, table), s.Totals, s.Winner, notes, new InningData(RulesVersion, era, lineups, s.LineScore, s.Innings));
     }
 }

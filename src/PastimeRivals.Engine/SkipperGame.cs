@@ -150,7 +150,7 @@ public sealed class SkipperGame
             if (n >= ManagedGame.MaxPaPerHalf || _plays.Count >= ManagedGame.MaxPlays) { capped = true; break; }
             var start = n == 0 && _inning > 1;
             // The computer decides first, so the player always answers to what is on the field.
-            if (Computer(side, start, outs, bases) is { } its && Choose(_g, its, _g.ComputerGain) is var move and not 0) Do(its, move, ref outs, ref bases);
+            if (Computer(side, start, outs, bases) is { } its && Choose(_g, its, ComputerGain) is var move and not 0) Do(its, move, ref outs, ref bases);
             var call = Ask(side, start, outs, bases, asked);
             if (call is not null)
             {

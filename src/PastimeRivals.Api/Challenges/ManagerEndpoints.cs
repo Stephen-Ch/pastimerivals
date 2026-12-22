@@ -6,7 +6,7 @@ using PastimeRivals.Engine;
 
 namespace PastimeRivals.Api.Challenges;
 
-/// <summary>Road to 9: the answer to a manager question. Answer: a roster slot from the question's options, or 0 to leave things as they are.</summary>
+/// <summary>Road to 9: the answer to a manager question. Answer: a slot from the question's options, or 0 to leave things as they are.</summary>
 public sealed record CallIn(string? Token, int Answer);
 
 /// <summary>A draft card: the player, his season's stat line and position.</summary>
@@ -14,10 +14,13 @@ public sealed record DraftPlayerOut(string Id, int Year, string Name, string Bat
 public sealed record DraftOut(IReadOnlyList<DraftPlayerOut> Starters, IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Bats, IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Benches,
     IReadOnlyList<IReadOnlyList<DraftPlayerOut>> Bullpens, string? Day = null);
 
-/// <summary>One choice on a call card with real odds: against the pitcher (a bat), or averaged over the next hitters (a pitcher).</summary>
-public sealed record CallChoiceOut(int Slot, PlayerOut Player, double OnBase, double Hr, double K);
+/// <summary>
+/// One choice on a call card with real odds: against the pitcher (a bat), or averaged over the next hitters (a pitcher). Steal: Player is the man who runs,
+/// Safe his chance to make it; the on-base numbers are then those of the man at bat.
+/// </summary>
+public sealed record CallChoiceOut(int Slot, PlayerOut Player, double OnBase, double Hr, double K, double? Safe = null);
 public sealed record CallOut(int Number, string Kind, int BeforePlay, int Inning, int Outs, string?[] Bases, int[] Totals, PlayerOut Pitcher, IReadOnlyList<PlayerOut> Next,
-    CallChoiceOut Keep, IReadOnlyList<CallChoiceOut> Options, int InningsLeft);
+    CallChoiceOut Keep, IReadOnlyList<CallChoiceOut> Options, int InningsLeft, bool MustChange, int Left);
 /// <summary>The game up to the open question (Token and Call set), or the finished game (both null). Saved is false when the daily limit refused the save.</summary>
 public sealed record ManagerOut(string? Token, CallOut? Call, ChallengeView View, string? Key = null, bool Saved = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Day = null);
@@ -31,17 +34,19 @@ public static partial class ChallengeEndpoints
     private sealed record ManagerToken(string Code, Guid Guest, string Seed, int Level, List<PickRef> Home, List<PickRef> Visitors, List<int> Calls, string? Team, bool Typed, string? Seen = null, string? Day = null);
 
     /// <summary>What the player has watched so far. If new stats or rules would replay it differently, the game cannot be carried on.</summary>
-    private static string SeenOf(ManagedState s) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(s.Plays)));
-    private static ManagedState Replay(ManagerToken t, IMatchupOracle oracle, out ManagerRules.Table table)
+    private static string SeenOf(SkipperState s) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { s.Plays, s.Moves })));
+    private static SkipperState Replay(ManagerToken t, IMatchupOracle oracle, out ManagerRules.Table table)
     {
         var master = Convert.FromBase64String(t.Seed);
         table = new ManagerRules.Table(t.Home, t.Visitors, oracle);
-        return ManagedGame.Play(table.Setup(ManagerRules.EraOf(t.Home, oracle), n => ManagerRules.SeedFor(master, n)), t.Calls);
+        return SkipperGame.Play(table.Setup(ManagerRules.EraOf(t.Home, oracle), n => ManagerRules.SeedFor(master, n)), t.Calls);
     }
 
     public static readonly TimeSpan ManagerTokenLife = TimeSpan.FromHours(72);
     private const int MaxTokenLength = 16_000;
-    private static ITimeLimitedDataProtector Protector(IDataProtectionProvider dp) => dp.CreateProtector("PastimeRivals.ManagerGame.v1").ToTimeLimitedDataProtector();
+    /// <summary>The word for "no game yet" where the draft takes a friend game's code.</summary>
+    private const string NewFriendGame = "new";
+    private static ITimeLimitedDataProtector Protector(IDataProtectionProvider dp) => dp.CreateProtector("PastimeRivals.ManagerGame.v2").ToTimeLimitedDataProtector();
 
     private static void MapManager(RouteGroupBuilder api, RouteGroupBuilder write)
     {
@@ -49,9 +54,9 @@ public static partial class ChallengeEndpoints
         {
             var day = daily == true ? DailyGame.DayOf(clock.GetUtcNow()) : null;
             var oracle = await play.OracleAsync();
-            // Road to 9, 3A: the invited friend's cards, for someone who could take this game.
+            // Road to 9, 3A: the challenger's cards ("new"), or the invited friend's, for someone who could take this game.
             Challenge? game = null;
-            if (friend is not null)
+            if (friend is not null && friend != NewFriendGame)
             {
                 var ip = MissCounter.KeyFor(ctx);
                 if (misses.Blocked(ip)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
@@ -64,7 +69,7 @@ public static partial class ChallengeEndpoints
                 }
             }
             var dealt = game is not null ? FriendDraft.OffersFor(oracle, Salt(cfg), game.Code, FriendDraft.Players(await store.PicksAsync(game.Code)).Where(p => p.Side == 0).Select(p => p.PlayerId))
-                : day is null ? ManagerRules.Draft(oracle, Rnd) : DailyGame.Offers(oracle, Salt(cfg), day);
+                : friend is not null ? FriendDraft.NewOffers(oracle, Rnd) : day is null ? ManagerRules.Draft(oracle, Rnd) : DailyGame.Offers(oracle, Salt(cfg), day);
             if (dealt is not { } d) return Results.Problem("Player data is still loading. Try again.", statusCode: 503);
             async Task<IReadOnlyList<DraftPlayerOut>> Cards(IReadOnlyList<PickRef> refs, bool pit)
             {
@@ -147,7 +152,7 @@ public static partial class ChallengeEndpoints
         var ch = new Challenge(t.Code, g.Id, g.Nickname, null, null, ChallengeStatus.Open, now, now + Lifetime, ComputerId, null, null, null, VsCpu: true, CpuLevel: t.Level,
             Deco: Rules.InningDeco, Mode: Rules.Inning, Era: era, CreatorTeam: t.Team, CreatorTyped: t.Typed);
         if (state.Call is { } call)
-            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t with { Seen = SeenOf(state) }), ManagerTokenLife), await CallOf(call, table, play), await LiveView(ch, state, t, table, play, "playing"), Day: t.Day));
+            return Results.Ok(new ManagerOut(Protector(dp).Protect(JsonSerializer.Serialize(t with { Seen = SeenOf(state) }), ManagerTokenLife), await CallOf(call, table.Setup(era, _ => 0), table, play), await LiveView(ch, state, t, table, play, "playing"), Day: t.Day));
 
         var result = ManagerRules.Result(state, table, t.Home, t.Visitors, era, master);
         var stored = await store.GetAsync(t.Code);
@@ -173,7 +178,7 @@ public static partial class ChallengeEndpoints
         // The row can still be open (a crash between the two steps, or the twin request is between them): whoever gets here completes it once.
         async Task<IResult> Finish(string key)
         {
-            await store.LockAndResolveAsync(t.Code, ComputerId, ComputerName, t.Visitors.Select((p, slot) => new StoredPick(1, slot, 0, p.Id, p.Year)).ToList(),
+            await store.LockAndResolveAsync(t.Code, ComputerId, ComputerName, t.Visitors.Select((p, slot) => new StoredPick(1, slot, 0, p.Id, p.Year)).Concat(ManagerRules.MoveRows(state.Moves)).ToList(),
                 Identity.Hash(Identity.NewToken()), DateTime.UtcNow, _ => result);
             if (await store.GetAsync(t.Code) is not { Status: ChallengeStatus.Resolved } done) return Results.Problem("Could not save the game. Try again.", statusCode: 500);
             try { await store.PurgeCpuGamesAsync(DateTime.UtcNow.AddDays(-30)); } catch { /* retention is best effort */ }
@@ -182,12 +187,12 @@ public static partial class ChallengeEndpoints
     }
 
     /// <summary>The game as far as it has been played, in the same shape as a stored one. Holds nothing that has not happened yet.</summary>
-    private static async Task<ChallengeView> LiveView(Challenge ch, ManagedState s, ManagerToken t, ManagerRules.Table table, PlayService play, string status)
+    private static async Task<ChallengeView> LiveView(Challenge ch, SkipperState s, ManagerToken t, ManagerRules.Table table, PlayService play, string status)
     {
         var names = new Dictionary<PickRef, PlayerOut>();
         async Task<PlayerOut> Named(PickRef r) => names.TryGetValue(r, out var x) ? x : names[r] = await Out(play, r);
         var outs = new List<AtBatOut>();
-        foreach (var a in ManagerRules.AtBats(s, table)) outs.Add(OutOf(a, await Named(a.Pitcher), await Named(a.Batter)));
+        foreach (var a in ManagerRules.AtBats(s.Plays, table)) outs.Add(OutOf(a, await Named(a.Pitcher), await Named(a.Batter)));
         var lineups = new List<IReadOnlyList<PlayerOut>>();
         foreach (var team in new[] { t.Home, t.Visitors })
         {
@@ -196,26 +201,30 @@ public static partial class ChallengeEndpoints
             lineups.Add(list);
         }
         var game = new GameOut(lineups, outs, s.Totals, s.Winner, Array.Empty<string>(), s.LineScore, s.Innings,
-            ManagerRules.Lineups(t.Home, t.Visitors).Select(l => (IReadOnlyList<string>)l.Select(e => e.From).ToList()).ToList(), ManagedGame.ScheduledInnings);
+            ManagerRules.Lineups(t.Home, t.Visitors).Select(l => (IReadOnlyList<string>)l.Select(e => e.From).ToList()).ToList(), ManagedGame.ScheduledInnings,
+            MoveOut.List(s.Moves.Select(m => new ManagerRules.Move(m)), lineups));
         return new ChallengeView(ch.Code, status, "creator", ch.CreatorName, ComputerName, ch.ExpiresUtc, false, null,
             lineups[0].Select((p, i) => new SlotOut(i, new[] { p })).ToList(), game, true, t.Level, Rules.InningDeco, Rules.Inning, EraOut.Of(ch.Era!), t.Team,
             CreatorShort: t.Team is { } n ? TeamNames.Short(n, t.Typed) : null, CreatorTyped: t.Typed);
     }
 
-    private static async Task<CallOut> CallOf(ManagerCall c, ManagerRules.Table table, PlayService play)
+    private static async Task<CallOut> CallOf(SkipperCall c, ManagedGame.Setup setup, ManagerRules.Table table, PlayService play)
     {
-        var bat = c.Kind == CallKind.Bat;
+        bool steal = c.Kind == SkipperKind.Steal, bat = steal || c.Kind == SkipperKind.Bat;
         async Task<CallChoiceOut> Choice(int slot)
         {
-            var rates = bat ? new[] { table.Odds(0, slot, c.Pitcher) } : c.Next.Select(b => table.Odds(1, b, slot)).ToArray();
+            var runs = slot == SkipperGame.SendHim ? c.Runner : slot == SkipperGame.SendFastMan ? SkipperGame.FastMan : 0;
+            var man = slot == 0 ? bat ? c.Next[0] : c.Pitcher : runs != 0 ? runs : slot;
+            var rates = bat ? new[] { table.Odds(0, runs != 0 ? c.Next[0] : man, c.Pitcher) } : c.Next.Select(b => table.Odds(1, b, man)).ToArray();
             double Avg(Func<Rates, double> f) => Math.Round(rates.Average(f), 4);
-            return new CallChoiceOut(slot, await Out(play, table.Player(0, slot)), Avg(r => 1 - r[Outcome.K] - r[Outcome.Oip]), Avg(r => r[Outcome.Hr]), Avg(r => r[Outcome.K]));
+            return new CallChoiceOut(slot == 0 ? man : slot, await Out(play, table.Player(0, man)), Avg(r => 1 - r[Outcome.K] - r[Outcome.Oip]), Avg(r => r[Outcome.Hr]), Avg(r => r[Outcome.K]),
+                runs != 0 ? Math.Round(SkipperGame.Chance(setup, c, slot), 4) : null);
         }
         var next = new List<PlayerOut>();
         foreach (var n in c.Next) next.Add(await Out(play, table.Player(bat ? 0 : 1, n)));
         var options = new List<CallChoiceOut>();
         foreach (var o in c.Options) options.Add(await Choice(o));
         return new CallOut(c.Number, c.Kind.ToString().ToLowerInvariant(), c.BeforePlay, c.Inning, c.Outs, c.Bases, c.Totals, await Out(play, table.Player(bat ? 1 : 0, c.Pitcher)), next,
-            await Choice(bat ? c.Next[0] : c.Pitcher), options, Math.Max(0, ManagedGame.ScheduledInnings - c.Inning));
+            await Choice(0), options, Math.Max(0, ManagedGame.ScheduledInnings - c.Inning), c.MustChange, c.Left);
     }
 }

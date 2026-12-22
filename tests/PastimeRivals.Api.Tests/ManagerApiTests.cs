@@ -13,7 +13,7 @@ using Xunit;
 
 namespace PastimeRivals.Api.Tests;
 
-/// <summary>Road to 9 test data: 90 batters, 60 starters and 60 relief seasons in 2000 (AL), plus swingmen who are not relievers.</summary>
+/// <summary>Road to 9 test data: 90 batters (b021 to b040 are fast, b001 has no steal record), 60 starters and 60 relief seasons in 2000 (AL), plus swingmen who are not relievers.</summary>
 public sealed class ManagerStats : IStatsSource
 {
     private static SeasonCounts C(int pa, int k, int bb, int hr, int single) => new(pa, pa, k, bb, 5, single, 30, 3, hr);
@@ -25,7 +25,8 @@ public sealed class ManagerStats : IStatsSource
             .Concat(Enumerable.Range(1, 60).Select(i => new PlayerRow($"r{i:000}", 2000, 280, 0, 0, C(280, 60 + i / 2, 20, 10 - i / 10, 45 - i / 4), 'A', "BOS", "P", Games: 60, IpOuts: 200)))
             .Concat(Enumerable.Range(1, 9).Select(i => new PlayerRow($"x{i:000}", 2000, 300, 0, 0, C(300, 150, 5, 0, 10), 'A', "BOS", "P", Games: i < 5 ? 20 : 40, IpOuts: i < 5 ? 100 : 270))).ToList();
         var people = bats.Concat(pits).Select(p => new PersonRow(p.Id, "First", p.Id, "R", "R", 1970, "")).ToList();
-        return Task.FromResult(new StatsBundle(new StatsCatalog(leagues, Array.Empty<PlatoonRow>(), bats, pits, Array.Empty<ExposureRow>()), people, new List<TeamRow>()));
+        return Task.FromResult(new StatsBundle(new StatsCatalog(leagues, Array.Empty<PlatoonRow>(), bats, pits, Array.Empty<ExposureRow>()), people, new List<TeamRow>(),
+            new StealTable(bats.Skip(1).Select((p, i) => i is >= 19 and < 39 ? new StealRow(p.Id, 2000, 100, 60, 5) : new StealRow(p.Id, 2000, 100, 7, 4)))));
     }
 }
 
@@ -53,7 +54,7 @@ public class ManagerApiTests
         Hosts.Add(c, f);
         return c;
     }
-    private static string TeamId(int slot) => slot == 0 ? "s001" : slot <= 12 ? $"b{slot:000}" : $"r{slot:000}";
+    private static string TeamId(int slot) => slot == 0 ? "s001" : slot == SkipperGame.FastMan ? "b030" : slot <= 12 ? $"b{slot:000}" : $"r{slot:000}";
     private static object Team(Func<int, string>? id = null, int slots = 16, int? level = 2) =>
         new { mode = "inning", level, picks = Enumerable.Range(0, slots).Select(s => new { slot = s, choices = new[] { new { id = (id ?? TeamId)(s), year = 2000 } } }).ToArray() };
     private static async Task<JsonElement> Ok(HttpResponseMessage r) { Assert.True(r.IsSuccessStatusCode, $"{r.StatusCode} {await r.Content.ReadAsStringAsync()}"); return await r.Content.ReadFromJsonAsync<JsonElement>(); }
@@ -61,6 +62,8 @@ public class ManagerApiTests
     private static Task<HttpResponseMessage> Call(HttpClient c, string? token, int answer) => c.PostAsJsonAsync("/api/challenges/computer/call", new { token, answer });
     private static bool Asking(JsonElement e) => e.GetProperty("call").ValueKind == JsonValueKind.Object;
     private static string Token(JsonElement e) => e.GetProperty("token").GetString()!;
+    /// <summary>His reliever has had his inning: "leave him in" is refused.</summary>
+    private static bool Must(JsonElement e) => e.GetProperty("call").GetProperty("mustChange").GetBoolean();
     private static int First(JsonElement e) => e.GetProperty("call").GetProperty("options")[0].GetProperty("slot").GetInt32();
 
     /// <summary>Plays to the last question: the reply before it, its answer, and the finished reply.</summary>
@@ -68,7 +71,7 @@ public class ManagerApiTests
     {
         var e = await Ok(await Start(c));
         var last = e; var n = 0;
-        while (Asking(e)) { last = e; n++; e = await Ok(await Call(c, Token(e), answer?.Invoke(e) ?? 0)); }
+        while (Asking(e)) { last = e; n++; e = await Ok(await Call(c, Token(e), answer?.Invoke(e) ?? (Must(e) ? First(e) : 0))); }
         return (last, e, n);
     }
 
@@ -77,21 +80,34 @@ public class ManagerApiTests
     {
         var play = new PlayService(new ManagerStats());
         var oracle = await play.OracleAsync();
-        var good = new[] { false, true }.Select(pit => oracle.RandomPool(pit, 2).SelectMany(x => x).ToHashSet()).ToArray();
-        var pen = oracle.Relievers().ToHashSet();
+        HashSet<PickRef> Pool(bool pit, int level) => oracle.RandomPool(pit, level).SelectMany(x => x).ToHashSet();
+        HashSet<PickRef> goodBats = Pool(false, 2), goodArms = Pool(true, 2), stars = Pool(false, 4), all = Pool(false, 1);
+        var pen = oracle.Relievers();
         Assert.Equal(20, pen.Count);   // the best third of 60; swingmen and long men are never relievers
         Assert.All(pen, p => Assert.StartsWith("r", p.Id));
+        HashSet<PickRef> closers = pen.Take(10).ToHashSet(), others = pen.Skip(10).ToHashSet();
+        var fast = oracle.FastMen();
+        Assert.Equal(Enumerable.Range(21, 20).Select(i => $"b{i:000}"), fast.Select(p => p.Id).Order());
         var g = new Random(5);
         for (var i = 0; i < 1000; i++)
         {
             var d = ManagerRules.Draft(oracle, g.Next)!;
             Assert.Equal(3, d.Starters.Count); Assert.Equal(9, d.Bats.Count); Assert.Equal(3, d.Benches.Count); Assert.Equal(3, d.Bullpens.Count);
             Assert.All(d.Bats.Concat(d.Benches).Concat(d.Bullpens), x => Assert.Equal(3, x.Count));
-            Assert.All(d.Starters, p => Assert.Contains(p, good[1]));
-            Assert.All(d.Bats.Concat(d.Benches).SelectMany(x => x), p => Assert.Contains(p, good[0]));
-            Assert.All(d.Bullpens.SelectMany(x => x), p => Assert.Contains(p, pen));
+            Assert.All(d.Starters, p => Assert.Contains(p, goodArms));
+            Assert.All(d.Bats.SelectMany(x => x), p => Assert.Contains(p, goodBats));
+            foreach (var b in d.Benches) { Assert.Contains(b[1], fast); Assert.Contains(b[2], goodBats); }
+            var before = d.Bats.SelectMany(b => b).ToHashSet();
+            foreach (var b in d.Benches) { Assert.True(stars.Contains(b[0]) || stars.All(before.Contains)); before.UnionWith(b); }   // only 5 stars here: when all are dealt, the next pool gives one
+            foreach (var b in d.Bullpens) { Assert.Contains(b[0], closers); Assert.Contains(b[1], others); Assert.Contains(b[2], others); }
             var ids = d.Starters.Concat(d.Bats.Concat(d.Benches).Concat(d.Bullpens).SelectMany(x => x)).Select(p => p.Id).ToList();
             Assert.Equal(ids.Count, ids.Distinct().Count());
+            for (var level = 1; level <= 4; level++)
+            {
+                var cpu = ManagerRules.DrawComputer(oracle, level, d.Benches[0].Select(p => p.Id), g.Next)!;
+                Assert.Equal(SkipperGame.Roster, cpu.Select(p => p.Id).Except(d.Benches[0].Select(p => p.Id)).Distinct().Count());
+                Assert.Contains(cpu[SkipperGame.FastMan], fast); Assert.Contains(cpu[13], closers); Assert.Contains(cpu[14], others); Assert.Contains(cpu[15], others);
+            }
         }
     }
 
@@ -128,7 +144,8 @@ public class ManagerApiTests
                 Assert.Null(await store.GetAsync(v.GetProperty("code").GetString()!));   // nothing stored yet
                 var opts = call.GetProperty("options").EnumerateArray().ToList();
                 foreach (var o in opts.Append(call.GetProperty("keep"))) Assert.InRange(o.GetProperty("onBase").GetDouble(), .05, .95);
-                e = await Ok(await Call(c, Token(e), rnd.Next(2) == 0 ? 0 : opts[rnd.Next(opts.Count)].GetProperty("slot").GetInt32()));
+                foreach (var o in opts) Assert.Equal(call.GetProperty("kind").GetString() == "steal", o.GetProperty("safe").ValueKind == JsonValueKind.Number);
+                e = await Ok(await Call(c, Token(e), rnd.Next(2) == 0 && !Must(e) ? 0 : opts[rnd.Next(opts.Count)].GetProperty("slot").GetInt32()));
             }
             Assert.True(e.GetProperty("saved").GetBoolean());
             var end = e.GetProperty("view");
@@ -136,11 +153,112 @@ public class ManagerApiTests
             Assert.Equal(3, end.GetProperty("game").GetProperty("scheduledInnings").GetInt32());
             Assert.Equal(shown, end.GetProperty("game").GetProperty("atBats").EnumerateArray().Select(a => a.GetRawText()).Take(shown.Count));
             Assert.Equal(16, end.GetProperty("yourPicks").GetArrayLength());
-            Assert.Equal(new[] { 16, 10 }, end.GetProperty("game").GetProperty("lineups").EnumerateArray().Select(l => l.GetArrayLength()));
+            Assert.Equal(new[] { 16, 16 }, end.GetProperty("game").GetProperty("lineups").EnumerateArray().Select(l => l.GetArrayLength()));
             var again = await Ok(await c.GetAsync("/api/challenges/" + end.GetProperty("code").GetString()));   // reopened from Your games
             Assert.Equal(end.GetProperty("game").GetRawText(), again.GetProperty("game").GetRawText());
         }
         Assert.Equal(6, (await Ok(await c.GetAsync("/api/challenges/mine"))).GetArrayLength());
+    }
+
+    /// <summary>Every kind of move, in a game that is opened again: the steal is not an at-bat, so it has to be kept with the game.</summary>
+    [Fact]
+    public async Task Steals_and_changes_are_the_same_when_the_game_is_opened_again()
+    {
+        var f = Factory(NewStore());
+        var seen = new HashSet<string>();
+        for (var who = 0; who < 12 && seen.Count < 7; who++)
+        {
+            var c = await Browser(f);
+            for (var game = 0; game < 8; game++)
+            {
+                var e = await Ok(await Start(c));
+                while (Asking(e))
+                {
+                    var call = e.GetProperty("call"); var moves = e.GetProperty("view").GetProperty("game").GetProperty("moves").EnumerateArray().ToList();
+                    Assert.All(moves, m => Assert.True(m.GetProperty("beforePlay").GetInt32() <= call.GetProperty("beforePlay").GetInt32()));
+                    if (call.GetProperty("kind").GetString() == "steal") Assert.DoesNotContain(moves, m => m.GetProperty("beforePlay").GetInt32() == call.GetProperty("beforePlay").GetInt32() && m.GetProperty("side").GetInt32() == 0);
+                    var o = call.GetProperty("options").EnumerateArray().ToList();
+                    e = await Ok(await Call(c, Token(e), o[^1].GetProperty("slot").GetInt32()));
+                }
+                var end = e.GetProperty("view"); var g = end.GetProperty("game");
+                var again = await Ok(await c.GetAsync("/api/challenges/" + end.GetProperty("code").GetString()));
+                Assert.Equal(g.GetRawText(), again.GetProperty("game").GetRawText());
+                Assert.Equal(end.GetProperty("yourPicks").GetRawText(), again.GetProperty("yourPicks").GetRawText());
+                var abs = g.GetProperty("atBats").EnumerateArray().ToList();
+                foreach (var m in g.GetProperty("moves").EnumerateArray())
+                {
+                    Assert.Equal(new[] { "beforePlay", "in", "inning", "kind", "out", "side" }, m.EnumerateObject().Select(p => p.Name).Order());
+                    var kind = m.GetProperty("kind").GetString()!; var at = m.GetProperty("beforePlay").GetInt32(); var side = m.GetProperty("side").GetInt32();
+                    var ownWay = m.GetProperty("in").GetRawText() == m.GetProperty("out").GetRawText();
+                    seen.Add(kind is "pitcher" or "hitter" ? $"{kind} {side}" : kind == "caught" && abs[at - 1].GetProperty("outsAfter").GetInt32() == 2 ? "third out" : kind);
+                    if (kind == "safe") Assert.Equal(m.GetProperty("in").GetProperty("id").GetString(), abs[at].GetProperty("basesBefore")[1].GetString());
+                    if (kind is "safe" or "caught") Assert.Equal(0, side); else Assert.False(ownWay);
+                }
+            }
+        }
+        Assert.Superset(new HashSet<string> { "safe", "caught", "third out", "pitcher 0", "hitter 0", "pitcher 1", "hitter 1" }, seen);
+    }
+
+    [Fact]
+    public async Task A_reliever_who_has_had_his_inning_cannot_stay()
+    {
+        var c = await Browser(Factory(NewStore()));
+        for (var game = 0; game < 20; game++)
+        {
+            var e = await Ok(await Start(c));
+            while (Asking(e) && !Must(e)) e = await Ok(await Call(c, Token(e), e.GetProperty("call").GetProperty("kind").GetString() == "steal" ? 0 : First(e)));
+            if (!Asking(e)) continue;
+            Assert.Equal("inning", e.GetProperty("call").GetProperty("kind").GetString());
+            Assert.Equal(HttpStatusCode.BadRequest, (await Call(c, Token(e), 0)).StatusCode);
+            await Ok(await Call(c, Token(e), First(e)));
+            return;
+        }
+        Assert.Fail("never asked");
+    }
+
+    /// <summary>Games stored under the first manager rules (10 men for the computer, no moves) still open.</summary>
+    [Fact]
+    public async Task A_game_of_the_first_rules_still_opens()
+    {
+        var store = NewStore();
+        var f = Factory(store);
+        var c = await Browser(f);
+        await PlayOut(c);
+        var guest = (await GuestOf(f, store, c))!;
+        var oracle = await f.Services.GetRequiredService<PlayService>().OracleAsync();
+        List<PickRef> home = Enumerable.Range(0, 16).Select(i => new PickRef(TeamId(i), 2000)).ToList(), away = Enumerable.Range(0, 10).Select(i => new PickRef(i == 0 ? "s050" : $"b{i + 50:000}", 2000)).ToList();
+        var table = new ManagerRules.Table(home, away, oracle);
+        var era = ManagerRules.EraOf(home, oracle); var seed = new byte[32];
+        var s = ManagedGame.Play(table.Setup(era, n => ManagerRules.SeedFor(seed, n)), _ => 0);
+        var result = new GameResult(1, new[] { home.ToArray(), away.ToArray() }, ManagerRules.AtBats(s.Plays, table), s.Totals, s.Winner, Array.Empty<string>(),
+            new InningData(ManagerRules.FirstRulesVersion, era, ManagerRules.Lineups(home, away), s.LineScore, s.Innings));
+        var code = Identity.NewCode(); var now = DateTime.UtcNow;
+        List<StoredPick> Rows(int side, List<PickRef> t) => t.Select((p, i) => new StoredPick(side, i, 0, p.Id, p.Year)).ToList();
+        await store.CreateChallengeAsync(new Challenge(code, guest.Id, guest.Nickname, null, null, ChallengeStatus.Open, now, now.AddHours(72), ChallengeEndpoints.ComputerId, null, null, null,
+            VsCpu: true, CpuLevel: 2, Deco: 3, Mode: Rules.Inning, Era: era), Rows(0, home), new string('c', 64), new string('b', 64));
+        await store.LockAndResolveAsync(code, ChallengeEndpoints.ComputerId, "Computer", Rows(1, away), new string('d', 64), now, _ => result);
+        var g = (await Ok(await c.GetAsync("/api/challenges/" + code))).GetProperty("game");
+        Assert.Equal(3, g.GetProperty("scheduledInnings").GetInt32());
+        Assert.Equal(new[] { 16, 10 }, g.GetProperty("lineups").EnumerateArray().Select(l => l.GetArrayLength()));
+        Assert.Equal(s.Plays.Count, g.GetProperty("atBats").GetArrayLength());
+        Assert.False(g.TryGetProperty("moves", out _));
+    }
+
+    /// <summary>Friend games keep the draft they had: no fast man, relievers from the whole list.</summary>
+    [Fact]
+    public async Task A_friend_game_is_drafted_as_before()
+    {
+        var c = await Browser(Factory(NewStore()));
+        var oracle = await new PlayService(new ManagerStats()).OracleAsync();
+        var good = oracle.RandomPool(false, 2).SelectMany(x => x).Select(p => p.Id).ToHashSet();
+        var lowFirst = 0;
+        for (var i = 0; i < 40; i++)
+        {
+            var d = await Ok(await c.GetAsync("/api/challenges/draft?friend=new"));
+            Assert.All(d.GetProperty("benches").EnumerateArray().SelectMany(b => b.EnumerateArray()), p => Assert.Contains(p.GetProperty("id").GetString()!, good));
+            lowFirst += d.GetProperty("bullpens").EnumerateArray().Count(b => oracle.Relievers().Skip(10).Any(r => r.Id == b[0].GetProperty("id").GetString()));
+        }
+        Assert.InRange(lowFirst, 30, 90);
     }
 
     [Fact]
@@ -155,7 +273,7 @@ public class ManagerApiTests
             {
                 asked++;
                 Assert.Equal(new[] { "call", "key", "saved", "token", "view" }, e.EnumerateObject().Select(p => p.Name).Order());
-                Assert.Equal(new[] { "bases", "beforePlay", "inning", "inningsLeft", "keep", "kind", "next", "number", "options", "outs", "pitcher", "totals" }, e.GetProperty("call").EnumerateObject().Select(p => p.Name).Order());
+                Assert.Equal(new[] { "bases", "beforePlay", "inning", "inningsLeft", "keep", "kind", "left", "mustChange", "next", "number", "options", "outs", "pitcher", "totals" }, e.GetProperty("call").EnumerateObject().Select(p => p.Name).Order());
                 Assert.Equal(JsonValueKind.Null, e.GetProperty("key").ValueKind);
                 var g = e.GetProperty("view").GetProperty("game");
                 Assert.Equal(-1, g.GetProperty("winner").GetInt32());
@@ -218,7 +336,7 @@ public class ManagerApiTests
     {
         if (!Hosts.TryGetValue(c, out var f)) throw new InvalidOperationException();
         var dp = (Microsoft.AspNetCore.DataProtection.IDataProtectionProvider)f.Services.GetService(typeof(Microsoft.AspNetCore.DataProtection.IDataProtectionProvider))!;
-        var p = Microsoft.AspNetCore.DataProtection.DataProtectionAdvancedExtensions.ToTimeLimitedDataProtector(dp.CreateProtector("PastimeRivals.ManagerGame.v1"));
+        var p = Microsoft.AspNetCore.DataProtection.DataProtectionAdvancedExtensions.ToTimeLimitedDataProtector(dp.CreateProtector("PastimeRivals.ManagerGame.v2"));
         var t = JsonDocument.Parse(Microsoft.AspNetCore.DataProtection.DataProtectionCommonExtensions.Unprotect(p, Token(e))).RootElement;
         var oracle = await f.Services.GetRequiredService<PlayService>().OracleAsync();
         List<PickRef> Refs(string n) => t.GetProperty(n).EnumerateArray().Select(x => new PickRef(x.GetProperty("Id").GetString()!, x.GetProperty("Year").GetInt32())).ToList();
@@ -226,7 +344,7 @@ public class ManagerApiTests
         var table = new ManagerRules.Table(home, Refs("Visitors"), oracle);
         var seed = Convert.FromBase64String(t.GetProperty("Seed").GetString()!);
         var calls = t.GetProperty("Calls").EnumerateArray().Select(x => x.GetInt32()).Append(0).ToList();
-        return ManagedGame.Play(table.Setup(ManagerRules.EraOf(home, oracle), n => ManagerRules.SeedFor(seed, n)), calls).Done;
+        return SkipperGame.Play(table.Setup(ManagerRules.EraOf(home, oracle), n => ManagerRules.SeedFor(seed, n)), calls).Done;
     }
 
     [Fact]
@@ -303,7 +421,7 @@ public class ManagerApiTests
         var c = await Browser(Factory(NewStore()));
         var e = await Ok(await Start(c));
         Assert.True(Hosts.TryGetValue(c, out var host));
-        var p = host!.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("PastimeRivals.ManagerGame.v1").ToTimeLimitedDataProtector();
+        var p = host!.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("PastimeRivals.ManagerGame.v2").ToTimeLimitedDataProtector();
         string With(Func<System.Text.Json.Nodes.JsonNode, bool> change)
         {
             var n = System.Text.Json.Nodes.JsonNode.Parse(p.Unprotect(Token(e)))!;

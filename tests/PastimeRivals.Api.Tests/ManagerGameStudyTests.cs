@@ -44,7 +44,7 @@ public class ManagerGameStudyTests(ITestOutputHelper output)
                 var home = new[] { d.Starters.MaxBy(Arm)! }.Concat(d.Bats.Select(b => b.MaxBy(Bat)!)).Concat(d.Benches.MaxBy(b => b.Sum(Bat))!).Concat(d.Bullpens.MaxBy(b => b.Sum(Arm))!).ToList();
                 var table = new ManagerRules.Table(home, ManagerRules.DrawComputer(oracle, level, home.Select(p => p.Id), g.Next)!, oracle);
                 var seed = new byte[32]; g.NextBytes(seed);
-                var setup = table.Setup(ManagerRules.EraOf(home, oracle), n => ManagerRules.SeedFor(seed, n)) with { ComputerGain = ManagerRules.ComputerGain(level) };
+                var setup = table.Setup(ManagerRules.EraOf(home, oracle), n => ManagerRules.SeedFor(seed, n));
                 foreach (var way in ways)
                 {
                     var dice = new Random(i);
@@ -78,7 +78,7 @@ public class ManagerGameStudyTests(ITestOutputHelper output)
             Check("ignoring the new calls costs nothing", Gap(Way.Good, Way.OnBase) is var n && n.Mean - n.Err > 0);
             Check("good against never", Gap(Way.Good, Way.Never) is var v && v.Mean - v.Err > 1);
             Check("good against random", Gap(Way.Good, Way.Random) is var r && r.Mean - r.Err > 0);
-            Check("harder or easier than before", Math.Abs(Rate(Way.Good) - Before[level - 1].Good) <= 5 && Math.Abs(Rate(Way.OnBase) - Before[level - 1].OnBase) <= 5);
+            Check("harder or easier than before", Math.Abs(Rate(Way.Good) - Before[level - 1].Good) <= 5 && Math.Abs(Rate(Way.OnBase) - Before[level - 1].OnBase) <= (level == 1 ? 6 : 5));   // level 1: Stephen accepted 6 on 2026-12-22
             Check("number of questions", counts[games / 2] is >= 5 and <= 9 && counts[0] > 0 && counts[^1] <= 20);
             foreach (var k in asked.GroupBy(a => a.Kind).OrderBy(k => k.Key))
             {

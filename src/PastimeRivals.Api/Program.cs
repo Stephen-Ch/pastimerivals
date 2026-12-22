@@ -224,6 +224,7 @@ app.MapFallback((HttpContext ctx, IWebHostEnvironment env) =>
     return Results.Content(NotFoundPage, "text/html; charset=utf-8", statusCode: StatusCodes.Status404NotFound);
 });
 
+_ = Task.Run(PastimeRivals.Engine.Situations.Warm);   // the win-chance table, so the first manager question does not wait
 app.Run();
 
 public partial class Program { }

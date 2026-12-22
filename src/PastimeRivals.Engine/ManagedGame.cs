@@ -36,11 +36,10 @@ public sealed class ManagedGame
     /// <param name="SeedFor">seed for plate appearance number n.</param>
     /// <param name="ReachOnError">reach-on-error share per batting side.</param>
     /// <param name="Steal">Steal(side, roster number): his real chance to steal second, or null without a record. Read by SkipperGame only.</param>
-    /// <param name="ComputerGain">How much win chance the computer must gain before it changes a man. Read by SkipperGame only.</param>
     /// <param name="PitcherFor">PitcherFor(side, inning): who starts that inning, when both sides set it before the game (friend games). Null: the starter stays until a call.</param>
     public sealed record Setup(Func<int, int, int, Rates> Rates, Func<int, int, string> Ids, bool RunnerOnSecondInExtras, Func<int, ulong> SeedFor, Func<int, double> ReachOnError,
         int Innings = ScheduledInnings, int ExtraInnings = MaxExtraInnings, bool Managed = true, Func<int, int, int>? PitcherFor = null,
-        Func<int, int, double?>? Steal = null, double ComputerGain = SkipperGame.ComputerGain);
+        Func<int, int, double?>? Steal = null);
 
     /// <summary>What a plate appearance is worth to the batting side, in runs (linear weights).</summary>
     public static double RunValue(Rates r) => .32 * (r[Outcome.Bb] + r[Outcome.Hbp]) + .47 * r[Outcome.Single] + .77 * r[Outcome.Double] + 1.04 * r[Outcome.Triple] + 1.4 * r[Outcome.Hr]
