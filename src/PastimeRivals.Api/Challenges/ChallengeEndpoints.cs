@@ -22,7 +22,7 @@ public sealed record AtBatOut(int Index, int Round, int BattingSide, PlayerOut P
     int? Inning = null, int? Spot = null, int? OutsBefore = null, int? OutsAfter = null, string?[]? BasesBefore = null, string?[]? BasesAfter = null,
     string? OutType = null, IReadOnlyList<string>? Scored = null, IReadOnlyList<string>? RunnersOut = null, bool? DoublePlay = null, bool? SacFly = null);
 public sealed record GameOut(IReadOnlyList<IReadOnlyList<PlayerOut>> Lineups, IReadOnlyList<AtBatOut> AtBats, int[] Totals, int Winner, IReadOnlyList<string> Notes,
-    int[][]? LineScore = null, int? Innings = null, IReadOnlyList<IReadOnlyList<string>>? LineupSources = null);
+    int[][]? LineScore = null, int? Innings = null, IReadOnlyList<IReadOnlyList<string>>? LineupSources = null, int? ScheduledInnings = null);
 /// <summary>Plan 38: the game's era rules (shown before the game too: the friend needs to know 8 or 9 batters).</summary>
 public sealed record EraOut(bool Dh, bool RunnerOnSecond, int Season, int Batters)
 {
@@ -35,7 +35,7 @@ public sealed record ChallengeView(string Code, string Status, string You, strin
     IReadOnlyList<string>? TeamChoices = null);
 public sealed record CreatedOut(string Code, string Key);
 
-public static class ChallengeEndpoints
+public static partial class ChallengeEndpoints
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromHours(72);
     // Counted then inserted without a lock, so a burst of parallel requests can overshoot by a few (accepted).
@@ -358,6 +358,8 @@ public static class ChallengeEndpoints
             return Results.Ok(new { key, view = await ViewFor(ch, ctx, store, play, misses, asGuest: g) });
         });
 
+        MapManager(api, write);
+
         // Plan 25: play the computer. The user is the home side (keeps every pick); the computer bats first.
         write.MapPost("/challenges/computer", async (PicksIn body, HttpContext ctx, IChallengeStore store, PlayService play, IConfiguration cfg, MissCounter misses) =>
         {
@@ -676,6 +678,14 @@ public static class ChallengeEndpoints
         return g;
     }
 
+    private static AtBatOut OutOf(AtBatResult a, PlayerOut pitcher, PlayerOut batter)
+    {
+        var n = a.Inn;
+        return new AtBatOut(a.Index, a.Round, a.BattingSide, pitcher, batter, a.Seed.ToString(), a.Outcome.ToString().ToLowerInvariant(), a.Points,
+            n?.Inning, n?.Spot, n?.OutsBefore, n?.OutsAfter, n?.BasesBefore, n?.BasesAfter, n is null || n.OutType == OutType.None ? null : n.OutType.ToString().ToLowerInvariant(), n?.Scored,
+            n is null ? null : n.RunnersOut ?? Array.Empty<string>(), n?.DoublePlay, n?.SacFly);
+    }
+
     /// <summary>
     /// The only place a challenge is turned into a response. Before the game is played, a side's picks go only to that side.
     /// </summary>
@@ -722,13 +732,7 @@ public static class ChallengeEndpoints
             var outs = new List<AtBatOut>();
             var names = new Dictionary<string, PlayerOut>();
             async Task<PlayerOut> Named(PickRef r) => names.TryGetValue($"{r.Id}:{r.Year}", out var x) ? x : names[$"{r.Id}:{r.Year}"] = await P(r);
-            foreach (var a in abs)
-            {
-                var n = a.Inn;
-                outs.Add(new AtBatOut(a.Index, a.Round, a.BattingSide, await Named(a.Pitcher), await Named(a.Batter), a.Seed.ToString(), a.Outcome.ToString().ToLowerInvariant(), a.Points,
-                    n?.Inning, n?.Spot, n?.OutsBefore, n?.OutsAfter, n?.BasesBefore, n?.BasesAfter, n is null || n.OutType == OutType.None ? null : n.OutType.ToString().ToLowerInvariant(), n?.Scored,
-                    n is null ? null : n.RunnersOut ?? Array.Empty<string>(), n?.DoublePlay, n?.SacFly));
-            }
+            foreach (var a in abs) outs.Add(OutOf(a, await Named(a.Pitcher), await Named(a.Batter)));
             if (ch.Mode == Rules.Inning && ch.Inning is { } inn)
             {
                 // Lineups from the stored lineup ([0] pitcher, then the 9 spots), never from the plays (a side may bat 3 or 13 times).
@@ -740,7 +744,8 @@ public static class ChallengeEndpoints
                     lu.Add(list);
                 }
                 game = new GameOut(lu, outs, ch.Totals!, ch.Winner ?? -1, ch.Notes ?? new List<string>(), inn.LineScore, inn.Innings,
-                    inn.Lineups.Select(team => (IReadOnlyList<string>)team.Select(e => e.From).ToList()).ToList());
+                    inn.Lineups.Select(team => (IReadOnlyList<string>)team.Select(e => e.From).ToList()).ToList(),
+                    inn.RulesVersion == ManagerRules.RulesVersion ? ManagedGame.ScheduledInnings : null);
             }
             var lineups = new List<IReadOnlyList<PlayerOut>>();
             for (var sd = 0; sd < 2 && game is null; sd++)

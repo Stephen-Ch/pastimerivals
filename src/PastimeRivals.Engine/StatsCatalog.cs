@@ -2,7 +2,7 @@ namespace PastimeRivals.Engine;
 
 public sealed record LeagueRow(int Year, string League, string Side, SeasonCounts Counts);
 public sealed record PlayerRow(string Id, int Year, int PaAl, int PaNl, int PaFl, SeasonCounts Counts, char Grade, string Teams = "", string Position = "",
-    int PaNn2 = 0, int PaNal = 0)
+    int PaNn2 = 0, int PaNal = 0, int Games = 0, int IpOuts = 0)
 {
     /// <summary>Plan 41: a Negro Leagues season (second Negro National League "NN2" or Negro American League "NAL").</summary>
     public bool IsNgl => PaNn2 + PaNal > 0;

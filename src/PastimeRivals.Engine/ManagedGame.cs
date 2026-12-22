@@ -43,7 +43,7 @@ public sealed class ManagedGame
         - .27 * (r[Outcome.K] + r[Outcome.Oip]);
 
     private readonly Setup _g;
-    private readonly IReadOnlyList<int> _answers;
+    private readonly Func<ManagerCall, int?> _answer;
     private readonly int[][] _order = { Enumerable.Range(1, LineupLength).ToArray(), Enumerable.Range(1, LineupLength).ToArray() };
     private readonly int[] _pitcher = new int[2], _next = new int[2], _totals = new int[2];
     private readonly List<int> _bench = new() { 10, 11, 12 }, _pen = new() { 13, 14, 15 };
@@ -53,15 +53,21 @@ public sealed class ManagedGame
     private ManagerCall? _open;
     private int _inning = 1;
 
-    private ManagedGame(Setup g, IReadOnlyList<int> answers) { _g = g; _answers = answers; }
+    private ManagedGame(Setup g, Func<ManagerCall, int?> answer) { _g = g; _answer = answer; }
 
     /// <summary>Plays from the first pitch with the answers given so far, up to the next question or the end.</summary>
     /// <exception cref="ArgumentException">an answer was not one of its question's options, or there are more answers than questions.</exception>
     public static ManagedState Play(Setup g, IReadOnlyList<int> answers)
     {
-        var m = new ManagedGame(g, answers);
+        var s = Play(g, c => c.Number < answers.Count ? answers[c.Number] : null);
+        return s.Done && s.Asked.Count < answers.Count ? throw new ArgumentException("More answers than questions.") : s;
+    }
+
+    /// <summary>Plays with a manager who answers as asked; null leaves the question open and stops there.</summary>
+    public static ManagedState Play(Setup g, Func<ManagerCall, int?> answer)
+    {
+        var m = new ManagedGame(g, answer);
         var capped = m.Run();
-        if (m._open is null && m._asked.Count < answers.Count) throw new ArgumentException("More answers than questions.");
         var t = m._totals;
         return new ManagedState(m._plays, m._asked, m._open, new[] { m._line[0].ToArray(), m._line[1].ToArray() }, t, m._open is not null || t[0] == t[1] ? -1 : t[0] > t[1] ? 0 : 1,
             m._inning, capped);
@@ -152,8 +158,8 @@ public sealed class ManagedGame
     {
         var call = new ManagerCall(_asked.Count, kind, _plays.Count, _inning, side, outs, (string?[])bases.Clone(), (int[])_totals.Clone(), _pitcher[1 - side], next, options.ToArray());
         answer = 0;
-        if (_asked.Count == _answers.Count) { _open = call; return false; }
-        answer = _answers[_asked.Count];
+        if (_answer(call) is not { } given) { _open = call; return false; }
+        answer = given;
         if (answer != 0 && !options.Contains(answer)) throw new ArgumentException("That player is not available.");
         _asked.Add(call);
         return true;

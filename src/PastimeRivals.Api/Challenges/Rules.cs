@@ -33,6 +33,8 @@ public interface IMatchupOracle
     string LeagueOf(PickRef player, bool pitcher) => "NL";
     /// <summary>Plan 38: a pitcher batting (no DH) against the other side's pitcher.</summary>
     Rates? PitcherAtBat(PickRef pitcherBatting, PickRef pitcher) => Odds(pitcherBatting, pitcher);
+    /// <summary>Road to 9: the relief seasons offered in the manager game's draft.</summary>
+    IReadOnlyList<PickRef> Relievers() => Array.Empty<PickRef>();
     /// <summary>Plan 38: loads anything slow before a claim transaction starts.</summary>
     void Warm() { }
 }

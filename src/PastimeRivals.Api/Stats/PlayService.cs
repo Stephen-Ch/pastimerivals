@@ -47,7 +47,7 @@ public sealed class PlayService(IStatsSource source)
         public Rates Neutral { get; }
         public IReadOnlyList<TeamRow> Teams { get; }
         public Platoon NeutralPlatoon { get; }
-        public IReadOnlyList<Challenges.PickRef>? TopBat, TopPit;
+        public IReadOnlyList<Challenges.PickRef>? TopBat, TopPit, Relievers;
         public readonly Dictionary<(bool Pit, int Level), IReadOnlyList<Challenges.PickRef>[]> Levels = new();
         public readonly ConcurrentDictionary<(string Id, bool Pit), string> Bios = new();
         private Dictionary<int, double>? _batMean, _pitMean;
@@ -352,6 +352,14 @@ public sealed class PlayService(IStatsSource source)
             .Take(n).Select(r => new Challenges.PickRef(r!.Id, r.Year)).ToList();
     }
 
+    /// <summary>Road to 9: the stat line and position shown on a draft card.</summary>
+    public async Task<(string Line, string Position)> CardLineAsync(string id, int year, bool pitcher)
+    {
+        var d = await _loaded.Value;
+        var row = (pitcher ? d.Cat.Pitcher(id, year) : d.Cat.Batter(id, year))?.Row;
+        return row is null ? ("", "") : (Line(row, pitcher ? "pit" : "bat"), pitcher ? "P" : row.Position);
+    }
+
     public async Task<bool> SeasonExistsAsync(string id, int year, bool pitcher)
     {
         var d = await _loaded.Value;
@@ -431,6 +439,18 @@ public sealed class PlayService(IStatsSource source)
             {
                 if (!d.Levels.TryGetValue((pitchers, level), out var eras)) d.Levels[(pitchers, level)] = eras = BuildLevel(d, pitchers, level);
                 return eras;
+            }
+        }
+
+        /// <summary>Road to 9: real relief seasons (200 to 399 batters faced, 30 or more games, 2 innings a game or less), the best third for their year.</summary>
+        public IReadOnlyList<Challenges.PickRef> Relievers()
+        {
+            lock (d)
+            {
+                if (d.Relievers is not null) return d.Relievers;
+                var all = d.Pit.Values.SelectMany(v => v).Where(r => r.Counts.Pa is >= 200 and < 400 && r.Games >= 30 && r.IpOuts <= 6 * r.Games)
+                    .OrderBy(r => d.Score(r, true)).ThenBy(r => r.Id, StringComparer.Ordinal).ThenBy(r => r.Year).ToList();
+                return d.Relievers = all.Take((all.Count + 2) / 3).Select(r => new Challenges.PickRef(r.Id, r.Year)).ToList();
             }
         }
 
