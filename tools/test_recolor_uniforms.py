@@ -100,7 +100,7 @@ def test_manifest_keys_only_grow_and_only_listed_urls_change():
     import csv
     ngl = {r['id'] for r in csv.DictReader(open('data/tone/tones-ngl.csv', encoding='utf-8-sig'))}
     assert {k: new['tones'].get(k) for k in old['tones']} == old['tones'] and old['cell'] == new['cell']
-    assert set(new['tones']) - set(old['tones']) <= ngl
+    assert set(new['tones']) - set(old['tones']) <= ngl | {'klepe102'}   # the leagues' one white player, researched
     assert all(old['fielder'][k] == new['fielder'][k] for k in ('cell', 'footY')) and old['fielder'].keys() == new['fielder'].keys()
     assert old['fielder']['sheets'].keys() == new['fielder']['sheets'].keys() and not set(old['fielder']['sheets'].values()) & set(new['fielder']['sheets'].values())
     for sec in ('cards', 'sheets'):
