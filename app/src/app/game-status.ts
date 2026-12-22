@@ -12,6 +12,7 @@ export function stageWords(m: CMine): string {
     case 'picking': return 'Your friend started picking';
     case 'opened': return 'Opened · your friend is looking';
     case 'sent': return 'Sent · waiting for your friend';
+    case 'rematch_sent': return 'In your friend\'s list · Send the link too';   // he finds it there by himself; no link was shared
     case 'unsent': return 'Not sent yet · Send';
     case 'you_played': return m.rematchSent ? 'You played · Rematch sent' : 'You played · Rematch?';
     case 'rematch_for_you': return 'Your friend wants a rematch · Play';
@@ -30,7 +31,7 @@ export function orderMine(list: readonly CMine[]): CMine[] {
   return [...list].sort((a, b) => group(a) - group(b) || Date.parse(b.createdUtc) - Date.parse(a.createdUtc));
 }
 
-export function waitingText(n: number): string { return n === 1 ? '1 result waiting' : `${n} results waiting`; }
+export function waitingText(n: number): string { return `${n} waiting for you`; }
 
 /** Duel home link (plan 69 A1). small = short portrait phones (How it works sits in the header as "Help"); portrait = other
  *  portrait sizes; wide = landscape, where the long form fits. */

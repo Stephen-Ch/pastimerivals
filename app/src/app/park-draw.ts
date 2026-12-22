@@ -495,11 +495,10 @@ export class ParkPainter {
     { const q: V3[] = [sbp(-sw, sb[2]), sbp(sw, sb[2]), sbp(sw, sb[3]), sbp(-sw, sb[3])];
       this.poly(q, L.board === 'lit' ? '#111' : '#21402c', '#ddd', 1);
       const tl = this.proj(...sbp(-sw, sb[3])), br = this.proj(...sbp(sw, sb[2]));
-      if (tl && br && br[1] - tl[1] > 14) { const w = br[0] - tl[0], h = br[1] - tl[1];   // digits only when big enough to read
-        c.font = `${Math.max(4, h * 0.22)}px ${L.board === 'lit' ? 'monospace' : 'Georgia, serif'}`; c.textAlign = 'center';
+      // The hand boards show their empty number plates. No runs: the painter does not know the score, and made-up ones read as real.
+      if (L.board === 'hand' && tl && br && br[1] - tl[1] > 14) { const w = br[0] - tl[0], h = br[1] - tl[1];
         for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) { const cx = tl[0] + w * (0.08 + i * 0.105), cy = tl[1] + h * (0.38 + j * 0.38);
-          if (L.board === 'lit') c.fillStyle = '#ffb33a'; else { c.fillStyle = '#f4f0e6'; c.fillRect(cx - w * 0.035, cy - h * 0.2, w * 0.07, h * 0.27); c.fillStyle = '#111'; }
-          c.fillText((i * 3 + j) % 4 === 0 ? '1' : '0', cx, cy); } } }
+          c.fillStyle = '#f4f0e6'; c.fillRect(cx - w * 0.035, cy - h * 0.2, w * 0.07, h * 0.27); } } }
     const edges: [V3, V3][] = [];
     for (let a = -115; a < 115; a += 2.5) {
       const d0 = edgeDist(a), d1 = edgeDist(a + 2.5), p0 = pol(d0, a), p1 = pol(d1, a + 2.5);

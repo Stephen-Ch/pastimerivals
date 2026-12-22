@@ -43,7 +43,7 @@ export interface CView {
   /** Road to 9, 3A: a 3-inning friend game with drafted teams; your own pitching plan; your team of the last game (on a rematch sent to you). */
   drafted?: boolean; yourPlan?: number[] | null; lastTeam?: { picks: CSlot[]; plan: number[] } | null;
 }
-export type CStage = 'expired_late' | 'expired' | 'result' | 'done' | 'picking' | 'opened' | 'sent' | 'unsent' | 'you_played' | 'rematch_for_you';
+export type CStage = 'expired_late' | 'expired' | 'result' | 'done' | 'picking' | 'opened' | 'sent' | 'unsent' | 'rematch_sent' | 'you_played' | 'rematch_for_you';
 /** Plan 69: stage (null for computer games, missing from older servers) and rematchSent drive the status words. */
 export interface CMine { code: string; you: 'creator' | 'opponent'; creatorName: string; opponentName: string | null; createdUtc: string; status: string; vsCpu: boolean; mode?: GameMode;
   stage?: CStage | null; rematchSent?: boolean; creatorTeam?: string | null; opponentTeam?: string | null;

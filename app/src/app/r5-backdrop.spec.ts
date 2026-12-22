@@ -26,6 +26,9 @@ describe('plan 59 r5 test 10: side and windup backdrops unchanged', () => {
       parts.push(log(look, 'side', false), log(look, 'side', true), log(look, 'windup', false));
     }
     const all = parts.join('\n#\n');
-    expect({ hash: fnv(all), calls: all.split('\n').length }).toEqual({ hash: '55366cc4', calls: 63507 });
+    // Quick fixes, 2026-12-22: the park's board lost its made-up runs. This hash is the old drawing (55366cc4, 63507 calls) with only
+    // the board's digit calls (font, color, fillText 0 or 1) filtered out, taken on 1128e4f before the painter changed.
+    expect({ hash: fnv(all), calls: all.split('\n').length }).toEqual({ hash: '7c9894', calls: 63127 });
+    expect(all).not.toMatch(/fillText [01],/);
   });
 });

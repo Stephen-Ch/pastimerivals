@@ -119,7 +119,7 @@ describe('road to 9, 1A: the game on screen', () => {
     (m.el.querySelectorAll('.offer')[2] as HTMLButtonElement).click(); await m.settle();
     (m.el.querySelectorAll('.offer')[1] as HTMLButtonElement).click(); await m.settle();
     expect(m.text()).toContain('3 of 12'); await m.tap('‹ Back'); expect(m.text()).toContain('2 of 12');
-    await m.tap('Pick for me'); await m.tap('Play ball');
+    await m.tap('Pick the rest for me'); await m.tap('Play ball');
     expect(sent[0].body.picks[0].choices[0].id).toBe(MG_DRAFT.starters[2].id); expect(sent[0].body.picks.length).toBe(16);
   });
 

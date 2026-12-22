@@ -20,7 +20,7 @@ public sealed record Challenge(
 public sealed record StoredPick(int Side, int Slot, int Rank, string PlayerId, int Year);
 
 public sealed record ChallengeSummary(string Code, int Side, ChallengeStatus Status, string CreatorName, string? OpponentName, DateTime CreatedUtc, DateTime ExpiresUtc, bool VsCpu = false, string Mode = Rules.Classic,
-    GameSteps Steps = default, bool RematchMade = false, bool RematchForYou = false, string? CreatorTeam = null, string? OpponentTeam = null, Guid? RivalId = null);
+    GameSteps Steps = default, bool RematchMade = false, bool RematchForYou = false, string? CreatorTeam = null, string? OpponentTeam = null, Guid? RivalId = null, bool IsRematch = false);
 
 /// <summary>Plan 69: which funnel steps a friend game has reached (ch_funnel rows).</summary>
 public readonly record struct GameSteps(bool Sent = false, bool Opened = false, bool OpenedExpired = false, bool Picking = false, bool Played = false, bool Watched = false, bool Told = false);
@@ -29,7 +29,7 @@ public readonly record struct GameSteps(bool Sent = false, bool Opened = false, 
 public static class GameStage
 {
     public const string ExpiredLate = "expired_late", Expired = "expired", Result = "result", Done = "done",
-        Picking = "picking", Opened = "opened", Sent = "sent", Unsent = "unsent", YouPlayed = "you_played", RematchForYou = "rematch_for_you";
+        Picking = "picking", Opened = "opened", Sent = "sent", Unsent = "unsent", YouPlayed = "you_played", RematchForYou = "rematch_for_you", RematchSent = "rematch_sent";
 
     /// <summary>Null for computer games (their row is unchanged). Uses the computed status: open, no opponent, past expiry = expired.</summary>
     public static string? Of(ChallengeSummary s, DateTime nowUtc)
@@ -43,7 +43,7 @@ public static class GameStage
         {
             ChallengeStatus.Expired => f.OpenedExpired ? ExpiredLate : Expired,
             ChallengeStatus.Resolved => f.Played && !f.Watched ? Result : Done,
-            _ => f.Picking ? Picking : f.Opened ? Opened : f.Sent ? Sent : Unsent,
+            _ => f.Picking ? Picking : f.Opened ? Opened : f.Sent ? Sent : s.IsRematch ? RematchSent : Unsent,
         };
     }
 

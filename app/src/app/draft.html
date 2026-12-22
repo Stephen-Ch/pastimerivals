@@ -18,7 +18,7 @@
       @else if (at() === 0 && friend()) { <p class="note">Your team for 3 innings against your friend. Each time, pick one of the three.</p> }
       @else if (at() === 0) { <p class="note">You manage a 3-inning game. Each time, pick one of the three.</p> }
       @else if (kind() === 'bench') { <p class="note">A star, a fast man to steal a base, and a spare bat.</p> }
-      @else if (kind() === 'pen') { <p class="note">{{ friend() ? 'Three relievers. Next you say who pitches each inning.' : 'A closer and two more. Each pitches one inning at most.' }}</p> }
+      @else if (kind() === 'pen') { <p class="note">{{ friend() ? 'Three relievers. Next you say who pitches each inning.' : 'A closer and two more. One inning each; the last one stays in.' }}</p> }
     </div>
     @if (at() < 10) {
       <div class="offers">
@@ -32,7 +32,7 @@
           </button>
         }
       </div>
-      @if (at() > 0) { <p class="sofar"><strong>Your team</strong> @for (p of team(); track p.slot) { <span>{{ p.slot === 0 ? 'P' : p.slot }}. {{ lastName(p.choices[0].name) }}</span> } </p> }
+      @if (at() > 0) { <p class="sofar"><strong>Your team</strong> @for (p of team(); track p.slot) { <span>{{ p.slot === 0 ? 'P' : p.slot }}. {{ lastName(p.choices[0].name) }}</span><wbr> } </p> }
     } @else {
       <div class="groups" [class.jobs]="jobs().length">
         @for (o of choices(); track o[0].id) {
@@ -70,7 +70,7 @@
     <button type="button" class="primary big" (click)="done()" [disabled]="busy()">{{ busy() ? 'Starting' : !friend() ? 'Play ball' : invited() ? 'Lock team and play' : 'Lock team and get link' }}</button>
     @if (day() || invited()) { <button type="button" (click)="taps.set([])" [disabled]="busy()">Pick again</button> } @else { <button type="button" (click)="again()" [disabled]="busy()">New draft</button> }
   } @else {
-    <button type="button" [class.wide]="at() > 0 || !lastTeam()" (click)="fill()" [disabled]="!offer()">Pick for me</button>
+    <button type="button" [class.wide]="at() > 0 || !lastTeam()" (click)="fill()" [disabled]="!offer()">{{ at() ? 'Pick the rest for me' : 'Pick for me' }}</button>
     @if (at() === 0 && lastTeam()) { <button type="button" (click)="last.set(lastTeam())">Use your last team</button> }
   }
 </div>

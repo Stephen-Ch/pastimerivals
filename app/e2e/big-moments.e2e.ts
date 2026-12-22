@@ -137,12 +137,12 @@ async function pickBatterSeason(page: Page, year: number) {
 for (const [label, year, flips] of [['different era (1915)', 1915, true], ['same era (1925)', 1925, false]] as const) {
   test(`plan 73 D: card flip on a ${label}`, async ({ context, page }, info) => {
     test.skip(info.project.name !== 'phone', 'one size is enough');
-    await serve(context, { storage: { pr_seen: null } });   // first visit: Babe Ruth 1927 (a lefty: mirrored card)
+    await serve(context, { storage: { pr_seen: null } });   // first visit: Babe Ruth 1927, here as a right-handed batter (the cards are drawn left-handed, so his is mirrored)
     await page.route('**/api/card?*', async route => {
       const u = new URL(route.request().url());
       if (u.searchParams.get('role') !== 'bat') return route.fallback();
       const body = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'card-bat.json'), 'utf8'));
-      body.year = Number(u.searchParams.get('year'));
+      body.year = Number(u.searchParams.get('year')); body.bats = 'R';
       await route.fulfill({ status: 200, json: body });
     });
     await watchFlips(page);

@@ -97,7 +97,7 @@ for (const [w, h] of SIZES) {
       const link = page.locator('header.bar button.link').first();
       const want = waiting === 0 ? (kind === 'small' ? 'Games (99)' : 'Your games (99)')
         : kind === 'small' ? `Games (${waiting} new)` : kind === 'portrait' ? `Your games (${waiting} new)`
-        : `Your games (99) · ${waiting} result${waiting === 1 ? '' : 's'} waiting`;
+        : `Your games (99) · ${waiting} waiting for you`;
       await expect(link).toHaveText(want);
       const fit = await page.locator('header.bar').first().evaluate(b => ({ over: b.scrollWidth - b.clientWidth,
         linksRight: b.querySelector('.bar-links')!.getBoundingClientRect().right }));
@@ -117,7 +117,7 @@ test('A1 words, order, focus after paging, and turning the phone keeps the page'
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.locator('header.bar button.link').first().click();
-  await expect(page.locator('main .waiting-line')).toHaveText('2 results waiting');
+  await expect(page.locator('main .waiting-line')).toHaveText('2 waiting for you');
   const rows = page.locator('main ul.list .row-btn');
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText('Played! See who won');
@@ -185,13 +185,13 @@ for (const fx of ['mine-status.json', 'mine-one.json']) {
     await page.goto('/');
     const link = page.locator('header.bar button.link').first();
     const n = rows.length, w0 = rows.filter(m => m.stage === 'result' || m.stage === 'rematch_for_you').length;
-    await expect(link).toHaveText(`Your games (${n}) · ${w0} result${w0 === 1 ? '' : 's'} waiting`);
+    await expect(link).toHaveText(`Your games (${n}) · ${w0} waiting for you`);
     await link.click();
     await page.locator('main ul.list .row-btn').first().click();
     await page.getByRole('button', { name: 'Pitch', exact: true }).waitFor();
     expect(watched).toBe(true);
     await page.getByRole('button', { name: '‹ Home' }).first().click();
-    await expect(link).toHaveText(w0 === 1 ? `Your games (${n})` : `Your games (${n}) · ${w0 - 1} result waiting`);
+    await expect(link).toHaveText(w0 === 1 ? `Your games (${n})` : `Your games (${n}) · ${w0 - 1} waiting for you`);
     expect(hn.bad).toEqual([]);
   });
 }

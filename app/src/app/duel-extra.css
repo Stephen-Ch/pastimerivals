@@ -12,10 +12,10 @@ button.outline { background: none; border: 2px solid var(--accent); color: var(-
 button.outline:disabled { border-color: var(--border); color: var(--text-secondary); opacity: .6; cursor: default; }
 /* Plan 76 B: the legends shelf under the empty search box. */
 .legends-h { margin: 10px 0 2px; font-size: .85rem; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
-/* Road to 9, 1D: all five columns fit a 320 px phone (long names wrap instead of pushing the last column off). */
-.sheet .table-wrap table { table-layout: fixed; }
-.sheet .table-wrap th, .sheet .table-wrap td { padding: 6px 4px; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.sheet .table-wrap th:first-child, .sheet .table-wrap td:first-child { width: 26%; }
+/* Road to 9, 1D: all five columns fit a 320 px phone. Lines break between words only; small screens get smaller headings. */
+.sheet .table-wrap th, .sheet .table-wrap td { padding: 6px 4px; white-space: normal; font-variant-numeric: tabular-nums; }
+@media (max-width: 430px) { .sheet .table-wrap table { font-size: .8rem; } .sheet .table-wrap th { font-size: .7rem; } .sheet .table-wrap th, .sheet .table-wrap td { padding: 6px 2px; } }
+@media (max-width: 340px) { .sheet .table-wrap table { font-size: .76rem; } .sheet .table-wrap th { font-size: .6rem; } }
 /* Plan 84A: the slice that happened stands tall, the rest fades; outs and ways on base are set apart; how likely it was. */
 .bar-odds .c-bb { margin-left: 2px; }
 .bar-odds.slim { align-items: center; background: none; }

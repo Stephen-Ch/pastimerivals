@@ -62,7 +62,8 @@ export function artFor(m: ArtManifest, id: string, role: Pose, era: Era, hand: s
   const r = role === 'pit' ? 'pitcher' : 'batter';
   const t = line ? 'line' : sheetTone(tone!);
   const card = m.cards?.[`${r}/${era}/${t}/${variantFor(id)}`] ?? m.cards?.[`${r}/${era}/${t}/a`];
-  return card ? { card, mirror: hand === 'L', line } : null;
+  // The pitchers are drawn right-handed, the batters left-handed. A switch hitter keeps the drawing; an unknown hand counts as right, as in the at-bat.
+  return card ? { card, mirror: role === 'pit' ? hand === 'L' : hand !== 'L' && hand !== 'B', line } : null;
 }
 
 /** Plan 56 (replaces D2): each player gets his own card; only an untoned player is blank paper. A missing card gives null for both. */

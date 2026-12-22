@@ -75,6 +75,10 @@ public partial class ChallengeApiTests
         var rm = await creator.PostAsJsonAsync($"/api/challenges/{done}/rematch", Picks("pit03", "bat07", "bat08", "bat09"));
         Assert.Equal(HttpStatusCode.OK, rm.StatusCode);
         var rmCode = (await rm.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString()!;
+        // Quick fixes: he finds the rematch in his list, so it is not "unsent"; after a share it is an ordinary "sent" row.
+        Assert.Equal(GameStage.RematchSent, Stage(await Mine(creator), rmCode));
+        await creator.PostAsync($"/api/challenges/{rmCode}/sent", null);
+        Assert.Equal(GameStage.Sent, Stage(await Mine(creator), rmCode));
         Assert.True((await Mine(creator))[done].GetProperty("rematchSent").GetBoolean());
         var fm = await Mine(doneFriend);
         Assert.Equal(GameStage.YouPlayed, Stage(fm, done));

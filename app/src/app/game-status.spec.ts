@@ -19,6 +19,7 @@ describe('plan 69 status words', () => {
     expect(w('opened')).toBe('Opened · your friend is looking');
     expect(w('sent')).toBe('Sent · waiting for your friend');
     expect(w('unsent')).toBe('Not sent yet · Send');
+    expect(w('rematch_sent')).toBe('In your friend\'s list · Send the link too');
     expect(w('you_played')).toBe('You played · Rematch?');
     expect(w('you_played', true)).toBe('You played · Rematch sent');
     expect(w('rematch_for_you')).toBe('Your friend wants a rematch · Play');
@@ -34,13 +35,13 @@ describe('plan 69 badge', () => {
     const list = [row('a', 'result', 'resolved', 1), row('b', 'rematch_for_you', 'open', 2), row('c', null, 'resolved', 3), row('d', 'done', 'resolved', 4)];
     expect(waitingCount(list)).toBe(2);
     expect(isWaiting(list[2])).toBe(false);
-    expect(waitingText(1)).toBe('1 result waiting');
-    expect(waitingText(2)).toBe('2 results waiting');
+    expect(waitingText(1)).toBe('1 waiting for you');
+    expect(waitingText(2)).toBe('2 waiting for you');
   });
   it('duel home link text by screen (A1)', () => {
     expect(gamesLinkText(3, 0, 'wide')).toBe('Your games (3)');
-    expect(gamesLinkText(3, 1, 'wide')).toBe('Your games (3) · 1 result waiting');
-    expect(gamesLinkText(3, 2, 'wide')).toBe('Your games (3) · 2 results waiting');
+    expect(gamesLinkText(3, 1, 'wide')).toBe('Your games (3) · 1 waiting for you');
+    expect(gamesLinkText(3, 2, 'wide')).toBe('Your games (3) · 2 waiting for you');
     expect(gamesLinkText(3, 0, 'portrait')).toBe('Your games (3)');
     expect(gamesLinkText(3, 2, 'portrait')).toBe('Your games (2 new)');
     expect(gamesLinkText(11, 0, 'small')).toBe('Games (11)');

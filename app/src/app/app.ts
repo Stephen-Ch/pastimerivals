@@ -367,7 +367,7 @@ export class App {
   protected readonly pair = computed<PairArt | null>(() => {
     const p = this.pitcherReport(), b = this.batterReport();
     if (!p || !b) return null;
-    return pairArt(this.manifest(), { id: p.id, era: eraOf(p.year), hand: p.throws }, { id: b.id, era: eraOf(b.year), hand: b.bats === 'L' ? 'L' : 'R' });
+    return pairArt(this.manifest(), { id: p.id, era: eraOf(p.year), hand: p.throws }, { id: b.id, era: eraOf(b.year), hand: hitsFrom(b.bats, p.throws) });
   });
   private readonly artOk = signal(false);
   private artReady: Promise<boolean> = Promise.resolve(false);

@@ -82,8 +82,8 @@ def test_manifest_has_every_played_side_key():
             assert m['frames'][k] == m['frames'][f'{look}/{t}'], k
 
 
-CHANGED_URLS = {   # plan 59 Round 4: the only existing manifest keys whose file changes
-    ('cards', 'batter/1901-1919/light/b'), ('cards', 'batter/1901-1919/line/b'), ('cards', 'batter/1990-2025/darkbrown/a'),
+CHANGED_URLS = {   # plan 59 Round 4: the only existing manifest keys whose file changes (batter/1901-1919/light/b went back to its clean first card, quick fixes 2026-12-22)
+    ('cards', 'batter/1901-1919/line/b'), ('cards', 'batter/1990-2025/darkbrown/a'),
     ('cards', 'batter/1990-2025/darkbrown/b'), ('cards', 'pitcher/1990-2025/darkbrown/b'), ('sheets', 'pitcher/1990-2025/darkbrown')}
 
 

@@ -23,12 +23,15 @@ describe('comic art (plan 18, plan 52)', () => {
     expect(['a', 'b']).toContain(variantFor('martp001'));
   });
 
-  it('finds the toned card for researched players and mirrors lefties', () => {
+  it('finds the toned card for researched players and turns it to his side', () => {
     const p = artFor(man, 'martp001', 'pit', '1990-2025', 'R')!;
     expect(p.card).toMatch(/^\/art\/p[ab]\.webp$/);
     expect(p.line).toBe(false);
     expect(p.mirror).toBe(false);
-    expect(artFor(man, 'ruthb101', 'bat', '1920-1945', 'L')!.mirror).toBe(true);
+    expect(artFor(man, 'martp001', 'pit', '1990-2025', 'L')!.mirror).toBe(true);
+    // The batter cards are drawn left-handed: only right-handed batters turn round. Unknown hands count as right.
+    const bat = (hand: string) => artFor(man, 'ruthb101', 'bat', '1920-1945', hand)!.mirror;
+    expect(['L', 'B', 'R', '?', ''].map(bat)).toEqual([false, false, true, true, true]);
   });
 
   it('gives a player with no researched tone the blank-paper card', () => {
