@@ -56,6 +56,25 @@ public class StatsCatalogTests
         Assert.Equal(0.15, n[Outcome.K], 9);  // (100 + 200) / 2000
     }
 
+    /// <summary>Right after a start many requests ask for new years at once; the shared memory of answers must stand that.</summary>
+    [Fact]
+    public void Many_requests_at_once_get_the_same_platoon_factors()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var c = Catalog();
+            using var gate = new Barrier(8);
+            var got = new double[8];
+            var threads = Enumerable.Range(0, 8).Select(t => new Thread(() =>
+            {
+                gate.SignalAndWait();
+                try { for (var y = 0; y < 120; y++) got[t] += c.PlatoonFor(1900 + (y * 7 + t * 13) % 120).Same[(int)Outcome.K]; } catch (InvalidOperationException) { got[t] = -1; }
+            })).ToList();
+            threads.ForEach(t => t.Start()); threads.ForEach(t => t.Join());
+            Assert.All(got, x => Assert.Equal(got[0], x, 6)); Assert.True(got[0] > 0);
+        }
+    }
+
     [Fact]
     public void Unknown_player_returns_null() => Assert.Null(Catalog().Batter("nobody", 1950));
 

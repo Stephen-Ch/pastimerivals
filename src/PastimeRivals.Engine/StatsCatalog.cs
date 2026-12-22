@@ -20,7 +20,7 @@ public sealed class StatsCatalog
     private readonly Dictionary<(string, int), PlayerRow> _batters;
     private readonly Dictionary<(string, int), PlayerRow> _pitchers;
     private readonly Dictionary<(string, string, int), ExposureRow> _exposure;
-    private readonly Dictionary<int, Platoon> _platoonCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Platoon> _platoonCache = new();
     private readonly int _minYear, _maxYear;
 
     public StatsCatalog(IEnumerable<LeagueRow> leagues, IEnumerable<PlatoonRow> platoon, IEnumerable<PlayerRow> batters,
