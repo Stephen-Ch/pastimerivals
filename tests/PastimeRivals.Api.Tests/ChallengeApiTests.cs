@@ -256,6 +256,36 @@ public partial class ChallengeApiTests
         Assert.Equal(first.GetProperty("view").GetProperty("game").GetRawText(), second.GetProperty("view").GetProperty("game").GetRawText());
     }
 
+    /// <summary>Panel fix 2: the app asks for its identity (PUT /me) before Lock, so a lost Lock reply can be tapped again. Cookies are
+    /// carried by hand, because a normal test browser would keep the cookie of the "lost" reply. Without the PUT the friend is shut out.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_new_friend_whose_lock_reply_is_lost_can_lock_again(bool identityFirst)
+    {
+        var f = Factory(NewStore());
+        var (code, _) = await Create(await Browser(f));
+        var c = f.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var jar = new Dictionary<string, string>();
+        async Task<HttpResponseMessage> Send(HttpMethod m, string url, object? body, bool lost = false)
+        {
+            var q = new HttpRequestMessage(m, url) { Content = body is null ? null : JsonContent.Create(body) };
+            if (jar.Count > 0) q.Headers.Add("Cookie", string.Join("; ", jar.Select(k => $"{k.Key}={k.Value}")));
+            if (jar.TryGetValue("XSRF-TOKEN", out var x)) q.Headers.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(x));
+            var r = await c.SendAsync(q);
+            if (!lost && r.Headers.TryGetValues("Set-Cookie", out var set))
+                foreach (var s in set) { var kv = s.Split(';')[0].Split('=', 2); jar[kv[0]] = kv[1]; }
+            return r;
+        }
+        var picks = Picks("pit02", "bat04", "bat05", "bat06");
+        await Send(HttpMethod.Get, "/api/me", null);
+        if (identityFirst) Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, "/api/me", new { nickname = "Ace 1234" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/challenges/{code}/lock", picks, lost: true)).StatusCode);
+        var again = await Send(HttpMethod.Post, $"/api/challenges/{code}/lock", picks);
+        Assert.Equal(identityFirst ? HttpStatusCode.OK : HttpStatusCode.Conflict, again.StatusCode);
+        if (identityFirst) Assert.Equal("opponent", (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("view").GetProperty("you").GetString());
+    }
+
     [Fact]
     public async Task Failed_claims_do_not_create_guests_and_rematch_hides_real_codes()
     {
